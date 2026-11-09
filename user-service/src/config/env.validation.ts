@@ -66,6 +66,14 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   UPLOAD_DIR?: string;
+
+  @IsString()
+  @IsOptional()
+  ADMIN_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  CONTENT_SERVICE_URL?: string;
 }
 
 export function validate(
@@ -88,6 +96,8 @@ export function validate(
       JAWALY_API_SECRET: config.JAWALY_API_SECRET,
       JAWALY_SENDER: config.JAWALY_SENDER,
       UPLOAD_DIR: config.UPLOAD_DIR,
+      ADMIN_API_KEY: config.ADMIN_API_KEY ?? '',
+      CONTENT_SERVICE_URL: config.CONTENT_SERVICE_URL ?? 'http://localhost:3001',
     },
     { enableImplicitConversion: true },
   );

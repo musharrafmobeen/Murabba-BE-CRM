@@ -8,6 +8,7 @@ import { OtpSession } from './otp-session.entity.js';
 import { OTP_SENDER } from './otp.sender.js';
 import { UsersService } from '../users/users.service.js';
 import { FollowsService } from '../follows/follows.service.js';
+import { ContentPostsClient } from '../content/content-posts.client.js';
 import { AppError, ErrorCode } from '../common/errors.js';
 import { addMs, hashOtp } from '../common/utils.js';
 import { OTP_MAX_ATTEMPTS } from '../common/constants.js';
@@ -49,7 +50,8 @@ describe('AuthService', () => {
     create: vi.fn(),
     markLogin: vi.fn(),
     bumpTokenVersion: vi.fn(),
-    remove: vi.fn(),
+    softDelete: vi.fn(),
+    isActive: vi.fn((user) => Boolean(user && user.status !== 'INACTIVE')),
     toPublic: vi.fn((user) => ({
       id: user.id,
       username: user.username,
@@ -59,6 +61,7 @@ describe('AuthService', () => {
       bio: user.bio ?? null,
       photoUrl: user.photoPath ? `/uploads/${user.photoPath}` : null,
       isAdvertiser: Boolean(user.isAdvertiser),
+      status: user.status ?? 'ACTIVE',
     })),
   };
   const follows = {
@@ -68,6 +71,10 @@ describe('AuthService', () => {
       showFollowers: Boolean(user.isAdvertiser),
       canBeFollowed: Boolean(user.isAdvertiser),
     })),
+    removeAllForUser: vi.fn(),
+  };
+  const contentPosts = {
+    deactivateAdvertiserPosts: vi.fn(async () => 0),
   };
   const jwt = { signAsync: vi.fn(async () => 'token') };
   const sender = { send: vi.fn() };
@@ -76,12 +83,16 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    users.isActive.mockImplementation((user) =>
+      Boolean(user && user.status !== 'INACTIVE'),
+    );
     const module = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: getRepositoryToken(OtpSession), useValue: sessions },
         { provide: UsersService, useValue: users },
         { provide: FollowsService, useValue: follows },
+        { provide: ContentPostsClient, useValue: contentPosts },
         { provide: JwtService, useValue: jwt },
         {
           provide: ConfigService,
@@ -204,11 +215,28 @@ describe('AuthService', () => {
   });
 
   it('logs in an existing user by sending OTP', async () => {
-    users.findByPhone.mockResolvedValue({ id: 'u1', phone: PHONE });
+    users.findByPhone.mockResolvedValue({
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+    });
 
     const result = await service.login({ phone: PHONE });
     expect(result.sessionId).toBe('session-1');
     expect(sender.send).toHaveBeenCalled();
+  });
+
+  it('rejects login for a soft-deleted phone', async () => {
+    users.findByPhone.mockResolvedValue({
+      id: 'u1',
+      phone: PHONE,
+      status: 'INACTIVE',
+    });
+
+    await expect(service.login({ phone: PHONE })).rejects.toMatchObject({
+      response: { error: ErrorCode.PHONE_NOT_REGISTERED },
+      status: HttpStatus.NOT_FOUND,
+    });
   });
 
   it('verifies a login OTP and returns a token', async () => {
@@ -219,6 +247,7 @@ describe('AuthService', () => {
       username: 'Murabaa-1837',
       phone: PHONE,
       tokenVersion: 0,
+      status: 'ACTIVE',
     });
     users.markLogin.mockImplementation(async (user) => user);
 
@@ -307,7 +336,11 @@ describe('AuthService', () => {
   });
 
   it('blocks a new login while the phone is locked', async () => {
-    users.findByPhone.mockResolvedValue({ id: 'u1', phone: PHONE });
+    users.findByPhone.mockResolvedValue({
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+    });
     sessions.findOne.mockResolvedValue(
       session({ lockedUntil: addMs(60_000) }),
     );
@@ -337,6 +370,7 @@ describe('AuthService', () => {
       username: 'Murabaa-1837',
       phone: PHONE,
       isAdvertiser: false,
+      status: 'ACTIVE',
     };
     await expect(service.me(user as never)).resolves.toEqual({
       id: 'u1',
@@ -347,6 +381,7 @@ describe('AuthService', () => {
       bio: null,
       photoUrl: null,
       isAdvertiser: false,
+      status: 'ACTIVE',
       followersCount: 0,
       followingCount: 0,
       showFollowers: false,
@@ -354,12 +389,50 @@ describe('AuthService', () => {
     });
   });
 
-  it('deletes the user account', async () => {
-    const user = { id: 'u1', phone: PHONE };
+  it('soft-deletes the user account', async () => {
+    const user = {
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      isAdvertiser: false,
+    };
+    users.isActive.mockReturnValue(true);
+    users.softDelete.mockResolvedValue({
+      ok: true,
+      status: 'INACTIVE',
+      role: 'USER',
+      unpublishedPosts: false,
+    });
     await expect(service.deleteAccount(user as never)).resolves.toEqual({
       ok: true,
+      status: 'INACTIVE',
+      role: 'USER',
+      unpublishedPosts: false,
     });
     expect(sessions.delete).toHaveBeenCalledWith({ phone: PHONE });
-    expect(users.remove).toHaveBeenCalledWith(user);
+    expect(follows.removeAllForUser).toHaveBeenCalledWith('u1');
+    expect(users.softDelete).toHaveBeenCalledWith(user);
+    expect(contentPosts.deactivateAdvertiserPosts).not.toHaveBeenCalled();
+  });
+
+  it('unpublishes posts when an advertiser soft-deletes', async () => {
+    const user = {
+      id: 'adv1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      isAdvertiser: true,
+    };
+    users.isActive.mockReturnValue(true);
+    users.softDelete.mockResolvedValue({
+      ok: true,
+      status: 'INACTIVE',
+      role: 'ADVERTISER',
+      unpublishedPosts: true,
+    });
+    await expect(service.deleteAccount(user as never)).resolves.toMatchObject({
+      role: 'ADVERTISER',
+      unpublishedPosts: true,
+    });
+    expect(contentPosts.deactivateAdvertiserPosts).toHaveBeenCalledWith('adv1');
   });
 });

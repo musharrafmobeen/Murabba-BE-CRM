@@ -6,6 +6,8 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export type UserStatus = 'ACTIVE' | 'INACTIVE';
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -19,6 +21,16 @@ export class User {
 
   @Column({ default: 0 })
   tokenVersion: number;
+
+  @Column({ type: 'varchar', default: 'ACTIVE' })
+  status: UserStatus;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
+
+  /** Username before soft-delete anonymization (for admin restore). */
+  @Column({ type: 'varchar', nullable: true })
+  previousUsername: string | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   termsAcceptedAt: Date | null;

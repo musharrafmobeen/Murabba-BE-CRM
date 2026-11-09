@@ -75,6 +75,66 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   JAWALY_SENDER?: string;
+
+  @IsOptional()
+  @IsString()
+  JWT_SECRET?: string;
+
+  @IsOptional()
+  @IsString()
+  UPLOAD_DIR?: string;
+
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_NODE?: string;
+
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_USERNAME?: string;
+
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_INDEX?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_CONTACT_POINTS?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_DATACENTER?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_KEYSPACE?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_USERNAME?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_SSL?: string;
+
+  @IsOptional()
+  @IsString()
+  SCYLLA_CA_PATH?: string;
+
+  @IsOptional()
+  @IsInt()
+  SCYLLA_PORT?: number;
+
+  @IsOptional()
+  @IsInt()
+  SCYLLA_REPLICATION_FACTOR?: number;
 }
 
 export function validate(
@@ -99,6 +159,21 @@ export function validate(
       JAWALY_API_KEY: config.JAWALY_API_KEY ?? '',
       JAWALY_API_SECRET: config.JAWALY_API_SECRET ?? '',
       JAWALY_SENDER: config.JAWALY_SENDER ?? '',
+      JWT_SECRET: config.JWT_SECRET ?? 'metr-dev-jwt-secret',
+      UPLOAD_DIR: config.UPLOAD_DIR,
+      ELASTICSEARCH_NODE: config.ELASTICSEARCH_NODE ?? '',
+      ELASTICSEARCH_USERNAME: config.ELASTICSEARCH_USERNAME ?? '',
+      ELASTICSEARCH_PASSWORD: config.ELASTICSEARCH_PASSWORD ?? '',
+      ELASTICSEARCH_INDEX: config.ELASTICSEARCH_INDEX ?? 'metr_videos',
+      SCYLLA_CONTACT_POINTS: config.SCYLLA_CONTACT_POINTS ?? '',
+      SCYLLA_DATACENTER: config.SCYLLA_DATACENTER ?? 'datacenter1',
+      SCYLLA_KEYSPACE: config.SCYLLA_KEYSPACE ?? 'metr',
+      SCYLLA_USERNAME: config.SCYLLA_USERNAME ?? '',
+      SCYLLA_PASSWORD: config.SCYLLA_PASSWORD ?? '',
+      SCYLLA_SSL: config.SCYLLA_SSL ?? 'false',
+      SCYLLA_CA_PATH: config.SCYLLA_CA_PATH ?? '',
+      SCYLLA_PORT: config.SCYLLA_PORT,
+      SCYLLA_REPLICATION_FACTOR: config.SCYLLA_REPLICATION_FACTOR ?? 1,
     },
     { enableImplicitConversion: true },
   );

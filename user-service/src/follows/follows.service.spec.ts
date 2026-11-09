@@ -29,6 +29,7 @@ describe('FollowsService', () => {
     bio: null,
     photoPath: null,
     isAdvertiser: true,
+    status: 'ACTIVE',
   };
   const normal = {
     id: 'user-1',
@@ -38,6 +39,7 @@ describe('FollowsService', () => {
     bio: null,
     photoPath: null,
     isAdvertiser: false,
+    status: 'ACTIVE',
   };
 
   function countQb(count: number) {

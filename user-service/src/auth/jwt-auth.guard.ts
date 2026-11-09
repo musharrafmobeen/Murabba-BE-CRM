@@ -32,7 +32,11 @@ export class JwtAuthGuard implements CanActivate {
         tokenVersion: number;
       }>(token);
       const user = await this.users.findById(payload.sub);
-      if (!user || user.tokenVersion !== payload.tokenVersion) {
+      if (
+        !user ||
+        !this.users.isActive(user) ||
+        user.tokenVersion !== payload.tokenVersion
+      ) {
         throw new UnauthorizedException();
       }
       req.user = user;

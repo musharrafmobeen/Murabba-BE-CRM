@@ -82,5 +82,9 @@
   "FOLLOW_NOT_ALLOWED": {
     "en": "You can only follow advertisers.",
     "ar": "يمكنك متابعة المعلنين فقط."
+  },
+  "ADMIN_UNAUTHORIZED": {
+    "en": "Admin access is required.",
+    "ar": "يلزم صلاحية المشرف."
   }
 }

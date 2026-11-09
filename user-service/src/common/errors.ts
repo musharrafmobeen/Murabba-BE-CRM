@@ -23,6 +23,7 @@ export const ErrorCode = {
   USER_NOT_FOUND: 'USER_NOT_FOUND',
   FOLLOW_SELF: 'FOLLOW_SELF',
   FOLLOW_NOT_ALLOWED: 'FOLLOW_NOT_ALLOWED',
+  ADMIN_UNAUTHORIZED: 'ADMIN_UNAUTHORIZED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

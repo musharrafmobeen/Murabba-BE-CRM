@@ -35,16 +35,24 @@ export class FollowsService {
   }
 
   async profile(targetId: string, viewer: ProfileViewer) {
-    const target = await this.requireUser(targetId);
+    const target = await this.requireActiveUser(targetId);
     const followingIds = await this.followingIdSet(viewer.id);
     return this.presentProfile(target, viewer.id, followingIds);
+  }
+
+  async removeAllForUser(userId: string): Promise<void> {
+    await this.follows
+      .createQueryBuilder()
+      .delete()
+      .where('"followerId" = :userId OR "followingId" = :userId', { userId })
+      .execute();
   }
 
   async follow(viewer: ProfileViewer, targetId: string) {
     if (viewer.id === targetId) {
       throw new AppError(ErrorCode.FOLLOW_SELF, HttpStatus.BAD_REQUEST);
     }
-    const target = await this.requireUser(targetId);
+    const target = await this.requireActiveUser(targetId);
     if (!target.isAdvertiser) {
       throw new AppError(ErrorCode.FOLLOW_NOT_ALLOWED, HttpStatus.FORBIDDEN);
     }
@@ -72,7 +80,7 @@ export class FollowsService {
   }
 
   async followers(targetId: string, viewer: ProfileViewer, query: ListQuery) {
-    const target = await this.requireUser(targetId);
+    const target = await this.requireActiveUser(targetId);
     const { limit, offset } = page(query);
     if (!target.isAdvertiser) {
       return { items: [], total: 0, showFollowers: false };
@@ -92,11 +100,15 @@ export class FollowsService {
   }
 
   async following(targetId: string, viewer: ProfileViewer, query: ListQuery) {
-    await this.requireUser(targetId);
+    await this.requireActiveUser(targetId);
     const { limit, offset } = page(query);
     const qb = this.follows
       .createQueryBuilder('f')
-      .innerJoin(User, 'u', 'u.id = f.followingId AND u.isAdvertiser = true')
+      .innerJoin(
+        User,
+        'u',
+        `u.id = f.followingId AND u.isAdvertiser = true AND u.status = 'ACTIVE'`,
+      )
       .where('f.followerId = :targetId', { targetId });
     const total = await qb.clone().getCount();
     const rows = await qb
@@ -120,6 +132,7 @@ export class FollowsService {
     const qb = this.users
       .createQueryBuilder('u')
       .where('u.isAdvertiser = true')
+      .andWhere(`u.status = 'ACTIVE'`)
       .andWhere('(u.username ILIKE :term OR u.displayName ILIKE :term)', {
         term: `%${term}%`,
       });
@@ -150,6 +163,7 @@ export class FollowsService {
     const qb = this.users
       .createQueryBuilder('u')
       .where('u.isAdvertiser = true')
+      .andWhere(`u.status = 'ACTIVE'`)
       .andWhere('u.id != :me', { me: viewer.id });
     if (followingIds.size > 0) {
       qb.andWhere('u.id NOT IN (:...ids)', { ids: [...followingIds] });
@@ -243,7 +257,11 @@ export class FollowsService {
       .createQueryBuilder('f')
       .select('f.followerId', 'followerId')
       .addSelect('COUNT(*)', 'count')
-      .innerJoin(User, 'u', 'u.id = f.followingId AND u.isAdvertiser = true')
+      .innerJoin(
+        User,
+        'u',
+        `u.id = f.followingId AND u.isAdvertiser = true AND u.status = 'ACTIVE'`,
+      )
       .where('f.followerId IN (:...userIds)', { userIds })
       .groupBy('f.followerId')
       .getRawMany<{ followerId: string; count: string }>();
@@ -256,7 +274,11 @@ export class FollowsService {
   private async countFollowingAdvertisers(userId: string) {
     return this.follows
       .createQueryBuilder('f')
-      .innerJoin(User, 'u', 'u.id = f.followingId AND u.isAdvertiser = true')
+      .innerJoin(
+        User,
+        'u',
+        `u.id = f.followingId AND u.isAdvertiser = true AND u.status = 'ACTIVE'`,
+      )
       .where('f.followerId = :userId', { userId })
       .getCount();
   }
@@ -269,9 +291,9 @@ export class FollowsService {
     return new Set(rows.map((row) => row.followingId));
   }
 
-  private async requireUser(id: string) {
+  private async requireActiveUser(id: string) {
     const user = await this.users.findOneBy({ id });
-    if (!user) {
+    if (!user || user.status !== 'ACTIVE') {
       throw new AppError(ErrorCode.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
     return user;

@@ -90,5 +90,65 @@
   "CONTENT_CONFLICT": {
     "en": "A record with this code already exists.",
     "ar": "يوجد سجل بهذا الرمز مسبقاً."
+  },
+  "POST_ADVERTISER_ONLY": {
+    "en": "Only advertisers can create posts.",
+    "ar": "يمكن للمعلنين فقط إنشاء الإعلانات."
+  },
+  "POST_NOT_FOUND": {
+    "en": "Post was not found.",
+    "ar": "لم يتم العثور على الإعلان."
+  },
+  "POST_NOT_DRAFT": {
+    "en": "Only draft posts can be edited.",
+    "ar": "يمكن تعديل المسودات فقط."
+  },
+  "POST_FIELDS_REQUIRED": {
+    "en": "The required fields are empty.",
+    "ar": "الحقول المطلوبة فارغة."
+  },
+  "POST_DESCRIPTION_REQUIRED": {
+    "en": "This field is required.",
+    "ar": "هذا الحقل مطلوب."
+  },
+  "POST_LICENSE_INVALID": {
+    "en": "Ad License is invalid or expired.",
+    "ar": "الترخيص غير صالح أو منتهي."
+  },
+  "POST_MEDIA_REQUIRED": {
+    "en": "Add a photo or video of the property.",
+    "ar": "أضف صورة أو فيديو للعقار."
+  },
+  "POST_MEDIA_INVALID": {
+    "en": "Unsupported media format.",
+    "ar": "صيغة الوسائط غير مدعومة."
+  },
+  "POST_MEDIA_TOO_LARGE": {
+    "en": "Media exceeds the allowed size.",
+    "ar": "حجم الوسائط أكبر من المسموح."
+  },
+  "POST_MEDIA_NOT_FOUND": {
+    "en": "Media was not found.",
+    "ar": "لم يتم العثور على الوسائط."
+  },
+  "POST_FILE_REQUIRED": {
+    "en": "A PDF file is required.",
+    "ar": "ملف PDF مطلوب."
+  },
+  "POST_FILE_INVALID": {
+    "en": "Only PDF files are allowed.",
+    "ar": "يُسمح بملفات PDF فقط."
+  },
+  "POST_FILE_TOO_LARGE": {
+    "en": "File exceeds the allowed size.",
+    "ar": "حجم الملف أكبر من المسموح."
+  },
+  "POST_FILE_NOT_FOUND": {
+    "en": "File was not found.",
+    "ar": "لم يتم العثور على الملف."
+  },
+  "CITY_NOT_FOUND": {
+    "en": "City was not found.",
+    "ar": "لم يتم العثور على المدينة."
   }
 }

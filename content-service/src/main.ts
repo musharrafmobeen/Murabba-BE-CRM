@@ -1,12 +1,20 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
   const logger = new Logger('ContentService');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
+
+  const uploadDir =
+    config.get<string>('UPLOAD_DIR') || join(process.cwd(), 'uploads');
+  mkdirSync(join(uploadDir, 'posts'), { recursive: true });
+  app.useStaticAssets(uploadDir, { prefix: '/uploads/' });
 
   app.enableCors();
   app.useGlobalPipes(
@@ -23,3 +31,4 @@ async function bootstrap() {
 }
 
 await bootstrap();
+

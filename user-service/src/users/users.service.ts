@@ -33,11 +33,18 @@ export class UsersService {
     return this.users.findOne({ where: { username: ILike(username) } });
   }
 
+  isActive(user: User | null | undefined): boolean {
+    return Boolean(user && user.status === 'ACTIVE');
+  }
+
   async create(username: string, phone: string): Promise<User> {
     const now = new Date();
     const user = this.users.create({
       username,
       phone,
+      status: 'ACTIVE',
+      deletedAt: null,
+      previousUsername: null,
       isAdvertiser: false,
       termsAcceptedAt: now,
       lastLoginAt: now,
@@ -88,9 +95,72 @@ export class UsersService {
     return this.users.save(user);
   }
 
-  async remove(user: User): Promise<void> {
+  /** Soft-delete: keep row for recovery; anonymize public profile. */
+  async softDelete(user: User): Promise<{
+    ok: true;
+    status: 'INACTIVE';
+    role: 'USER' | 'ADVERTISER';
+    unpublishedPosts: boolean;
+  }> {
+    const role = user.isAdvertiser ? 'ADVERTISER' : 'USER';
+    const prefix = user.isAdvertiser ? 'delete_advertiser_' : 'delete_user_';
+
     await this.photos.remove(user.photoPath);
-    await this.users.remove(user);
+
+    user.previousUsername = user.username;
+    user.username = await this.uniqueDeletedUsername(prefix);
+    user.displayName = null;
+    user.city = null;
+    user.bio = null;
+    user.photoPath = null;
+    user.status = 'INACTIVE';
+    user.deletedAt = new Date();
+    user.tokenVersion += 1;
+    await this.users.save(user);
+
+    return {
+      ok: true,
+      status: 'INACTIVE',
+      role,
+      unpublishedPosts: user.isAdvertiser,
+    };
+  }
+
+  async restore(
+    userId: string,
+    opts: { username?: string } = {},
+  ): Promise<User> {
+    const user = await this.findById(userId);
+    if (!user || user.status !== 'INACTIVE') {
+      throw new AppError(ErrorCode.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+
+    const preferred =
+      opts.username?.trim() ||
+      user.previousUsername?.trim() ||
+      undefined;
+
+    if (preferred) {
+      if (!(await this.isUsernameFree(preferred, user.id))) {
+        throw new AppError(ErrorCode.USERNAME_TAKEN, HttpStatus.CONFLICT);
+      }
+      user.username = preferred;
+    } else {
+      user.username = await this.uniqueDeletedUsername('restored_user_');
+    }
+
+    user.status = 'ACTIVE';
+    user.deletedAt = null;
+    user.previousUsername = null;
+    user.tokenVersion += 1;
+    return this.users.save(user);
+  }
+
+  async isUsernameFree(username: string, exceptUserId?: string) {
+    const existing = await this.findByUsername(username);
+    if (!existing) return true;
+    if (exceptUserId && existing.id === exceptUserId) return true;
+    return false;
   }
 
   toPublic(user: User) {
@@ -103,7 +173,19 @@ export class UsersService {
       bio: user.bio ?? null,
       photoUrl: user.photoPath ? `/uploads/${user.photoPath}` : null,
       isAdvertiser: Boolean(user.isAdvertiser),
+      status: user.status,
     };
+  }
+
+  private async uniqueDeletedUsername(prefix: string): Promise<string> {
+    for (let i = 0; i < 20; i += 1) {
+      const n = Math.floor(100000 + Math.random() * 900000);
+      const candidate = `${prefix}${n}`;
+      if (!(await this.findByUsername(candidate))) {
+        return candidate;
+      }
+    }
+    return `${prefix}${Date.now()}`;
   }
 
   private optionalText(

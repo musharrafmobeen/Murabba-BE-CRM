@@ -1,4 +1,6 @@
 import { AboutPage } from '../about/about-page.entity.js';
+import { AuthUser } from '../auth/auth-user.entity.js';
+import { City } from '../cities/city.entity.js';
 import { ContactSubmission } from '../contact/contact-submission.entity.js';
 import { ContactType } from '../contact/contact-type.entity.js';
 import { RecoveryOtpSession } from '../contact/recovery-otp-session.entity.js';
@@ -7,6 +9,9 @@ import { HelpItem } from '../help/help-item.entity.js';
 import { HelpPage } from '../help/help-page.entity.js';
 import { AppLanguage } from '../language/app-language.entity.js';
 import { LanguagePage } from '../language/language-page.entity.js';
+import { PostFile } from '../posts/post-file.entity.js';
+import { PostMedia } from '../posts/post-media.entity.js';
+import { Post } from '../posts/post.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
 
 export function typeormOptions() {
@@ -30,6 +35,11 @@ export function typeormOptions() {
       AppVersion,
       LanguagePage,
       AppLanguage,
+      AuthUser,
+      City,
+      Post,
+      PostMedia,
+      PostFile,
     ],
     migrations: ['dist/database/migrations/*.js'],
     synchronize: false,

@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ContentPostsClient } from '../content/content-posts.client.js';
 import { FollowsModule } from '../follows/follows.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
@@ -28,6 +29,7 @@ import { createOtpSender, OTP_SENDER } from './otp.sender.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    ContentPostsClient,
     JwtAuthGuard,
     {
       provide: OTP_SENDER,

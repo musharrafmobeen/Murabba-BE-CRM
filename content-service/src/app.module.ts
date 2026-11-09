@@ -9,7 +9,11 @@ import { LanguageModule } from './language/language.module.js';
 import { VersionModule } from './version/version.module.js';
 import { validate } from './config/env.validation.js';
 import { typeormOptions } from './database/typeorm.options.js';
+import { AuthModule } from './auth/auth.module.js';
+import { CitiesModule } from './cities/cities.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PostsModule } from './posts/posts.module.js';
+import { SearchModule } from './search/search.module.js';
 
 @Module({
   imports: [
@@ -23,12 +27,16 @@ import { HealthModule } from './health/health.module.js';
       useFactory: () => typeormOptions(),
     }),
     AdminModule,
+    AuthModule,
     HealthModule,
     AboutModule,
     HelpModule,
     VersionModule,
     LanguageModule,
     ContactModule,
+    CitiesModule,
+    SearchModule,
+    PostsModule,
   ],
 })
 export class AppModule {}

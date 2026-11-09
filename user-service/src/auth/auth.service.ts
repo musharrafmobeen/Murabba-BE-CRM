@@ -23,6 +23,7 @@ import {
 import { User } from '../users/user.entity.js';
 import type { PhotoFile, UpdateProfileDto } from '../users/profile.dto.js';
 import { UsersService } from '../users/users.service.js';
+import { ContentPostsClient } from '../content/content-posts.client.js';
 import { FollowsService } from '../follows/follows.service.js';
 import { LoginDto, SignupDto } from './auth.dto.js';
 import { OtpSession } from './otp-session.entity.js';
@@ -35,6 +36,7 @@ export class AuthService {
     private readonly sessions: Repository<OtpSession>,
     private readonly users: UsersService,
     private readonly follows: FollowsService,
+    private readonly contentPosts: ContentPostsClient,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     @Inject(OTP_SENDER) private readonly sender: OtpSender,
@@ -46,7 +48,9 @@ export class AuthService {
     }
 
     const phone = normalizePhone(dto.phone);
-    if (await this.users.findByPhone(phone)) {
+    const existing = await this.users.findByPhone(phone);
+    if (existing) {
+      // Soft-deleted phones stay reserved until admin restore.
       throw new AppError(
         ErrorCode.PHONE_ALREADY_REGISTERED,
         HttpStatus.CONFLICT,
@@ -61,7 +65,8 @@ export class AuthService {
   async login(dto: LoginDto) {
     const phone = normalizePhone(dto.phone);
     const user = await this.users.findByPhone(phone);
-    if (!user) {
+    // Soft-deleted accounts look unregistered (recovery is support/admin).
+    if (!user || !this.users.isActive(user)) {
       throw new AppError(ErrorCode.PHONE_NOT_REGISTERED, HttpStatus.NOT_FOUND);
     }
 
@@ -150,9 +155,24 @@ export class AuthService {
   }
 
   async deleteAccount(user: User) {
+    if (!this.users.isActive(user)) {
+      return {
+        ok: true,
+        status: 'INACTIVE' as const,
+        role: user.isAdvertiser
+          ? ('ADVERTISER' as const)
+          : ('USER' as const),
+        unpublishedPosts: false,
+      };
+    }
+
     await this.sessions.delete({ phone: user.phone });
-    await this.users.remove(user);
-    return { ok: true };
+    await this.follows.removeAllForUser(user.id);
+    const result = await this.users.softDelete(user);
+    if (user.isAdvertiser) {
+      await this.contentPosts.deactivateAdvertiserPosts(user.id);
+    }
+    return result;
   }
 
   private async startSession(
@@ -273,7 +293,7 @@ export class AuthService {
 
   private async completeLogin(phone: string): Promise<User> {
     const user = await this.users.findByPhone(phone);
-    if (!user) {
+    if (!user || !this.users.isActive(user)) {
       throw new AppError(ErrorCode.PHONE_NOT_REGISTERED, HttpStatus.NOT_FOUND);
     }
     return this.users.markLogin(user);

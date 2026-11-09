@@ -77,6 +77,10 @@
     {
       "key": "languageId",
       "value": ""
+    },
+    {
+      "key": "cityId",
+      "value": ""
     }
   ],
   "event": [
@@ -1098,6 +1102,48 @@
                   "body": "{\n  \"status\": \"ok\",\n  \"service\": \"content-service\",\n  \"timestamp\": \"2026-09-29T06:00:00.000Z\"\n}"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "name": "Search (city + username)",
+          "description": "Guest-friendly. Property city search uses cityId (not advertiser residence). Optional ES + Scylla when configured.",
+          "item": [
+            {
+              "name": "GET /search?q=",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{contentBaseUrl}}/search?q=riyadh&limit=20&offset=0",
+                "description": "Unified search: advertiser usernames + city suggestions + property videos."
+              }
+            },
+            {
+              "name": "GET /search/cities?q=",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{contentBaseUrl}}/search/cities?q=riy&limit=10",
+                "description": "City autocomplete (EN/AR/aliases) from standardized cities catalog."
+              }
+            },
+            {
+              "name": "GET /search/videos?cityId=",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{contentBaseUrl}}/search/videos?cityId={{cityId}}&limit=20&offset=0",
+                "description": "Videos for a selected property city."
+              }
+            },
+            {
+              "name": "GET /search/videos?cityId=&type=",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{contentBaseUrl}}/search/videos?cityId={{cityId}}&type=villa&limit=20&offset=0",
+                "description": "Videos for a city filtered by property type."
+              }
             }
           ]
         },
