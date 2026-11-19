@@ -1,0 +1,265 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Recent Changes</title><style>
+@page { size: A4; margin: 16mm 14mm; }
+body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.45; }
+h1 { font-size: 20pt; border-bottom: 2px solid #0f3d4c; padding-bottom: 8px; color: #0f3d4c; }
+h2 { font-size: 14pt; color: #0f3d4c; margin-top: 26px; page-break-after: avoid; }
+h3 { font-size: 12pt; color: #163e4a; page-break-after: avoid; }
+h4 { font-size: 11pt; color: #163e4a; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 9.5pt; }
+th, td { border: 1px solid #c9d4d8; padding: 5px 7px; vertical-align: top; }
+th { background: #0f3d4c; color: #fff; text-align: left; }
+tr:nth-child(even) td { background: #f4f8f9; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #eef3f4; padding: 1px 4px; border-radius: 3px; }
+pre { background: #0f3d4c; color: #e8f1f3; padding: 10px 12px; overflow-x: auto; font-size: 8.5pt; border-radius: 6px; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+pre code { background: transparent; color: inherit; padding: 0; }
+hr { border: none; border-top: 1px solid #c9d4d8; margin: 20px 0; }
+</style></head><body><h1>Metr Backend — Recent Changes (Oct 2026)</h1>
+<p><strong>Audience:</strong> frontend, QA, stakeholders<br />
+<strong>Date:</strong> 5 October 2026<br />
+<strong>Services:</strong> <code>user-service</code> (<code>:3000</code>) · <code>content-service</code> (<code>:3001</code>)<br />
+<strong>Postman:</strong> <code>postman/Metr-API.postman_collection.json</code><br />
+<strong>Full API contract:</strong> <code>docs/Metr-Frontend-API-Guide.md</code> / <code>.pdf</code></p>
+<p>This note covers the work from the last few days. Errors are bilingual:</p>
+<pre><code class="language-json">{ &quot;error&quot;: &quot;CODE&quot;, &quot;message&quot;: { &quot;en&quot;: &quot;...&quot;, &quot;ar&quot;: &quot;...&quot; } }
+</code></pre>
+<hr />
+<h2>1. Account Recovery (guest) — content-service</h2>
+<p>Manual recovery only. Guest proves phone ownership with OTP, then submits a Contact Us ticket of type <strong>Account Recovery</strong>. Support reviews offline — <strong>no auto-restore API</strong>.</p>
+<h3>Flow</h3>
+<ol>
+<li>Guest taps <strong>Recover Account</strong> (login / help) — frontend only; hide when logged in  </li>
+<li>Contact Us opens with type locked to <code>ACCOUNT_RECOVERY</code>  </li>
+<li>Enter mobile → OTP SMS (or content-service console if 4Jawaly empty)  </li>
+<li>Verify 6-digit OTP  </li>
+<li>Write message → Submit  </li>
+<li>Thank-you + ticket id for support  </li>
+</ol>
+<h3>OTP rules (same as auth)</h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Length</td>
+<td>6 digits</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>2 minutes</td>
+</tr>
+<tr>
+<td>Max wrong attempts</td>
+<td>3 → lock 5 minutes</td>
+</tr>
+<tr>
+<td>Resend cooldown</td>
+<td>30 seconds</td>
+</tr>
+<tr>
+<td>Max resends</td>
+<td>3 per session</td>
+</tr>
+</tbody>
+</table>
+<h3>Contact type</h3>
+<p><code>ACCOUNT_RECOVERY</code> — labels: <strong>Account Recovery</strong> / <strong>استرجاع الحساب</strong></p>
+<h3>APIs</h3>
+<h4>Start OTP</h4>
+<pre><code class="language-bash">curl -X POST http://localhost:3001/contact/recovery/otp/start \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;}&quot;
+</code></pre>
+<p><strong>201</strong></p>
+<pre><code class="language-json">{
+  &quot;sessionId&quot;: &quot;uuid&quot;,
+  &quot;expiresAt&quot;: &quot;...&quot;,
+  &quot;resendAvailableAt&quot;: &quot;...&quot;,
+  &quot;attemptsRemaining&quot;: 3
+}
+</code></pre>
+<h4>Verify OTP</h4>
+<pre><code class="language-bash">curl -X POST http://localhost:3001/contact/recovery/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+</code></pre>
+<p><strong>201</strong> <code>{ "sessionId": "uuid", "verified": true, "phone": "+96651234567" }</code></p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OTP_INVALID</code></td>
+<td>400 + <code>attemptsRemaining</code></td>
+</tr>
+<tr>
+<td><code>OTP_EXPIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429 + <code>lockedUntil</code></td>
+</tr>
+<tr>
+<td><code>SESSION_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+</tbody>
+</table>
+<h4>Resend OTP</h4>
+<pre><code class="language-bash">curl -X POST http://localhost:3001/contact/recovery/otp/resend \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;}&quot;
+</code></pre>
+<h4>Submit recovery ticket</h4>
+<pre><code class="language-bash">curl -X POST http://localhost:3001/contact \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;type\&quot;:\&quot;ACCOUNT_RECOVERY\&quot;,\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;message\&quot;:\&quot;I deleted my account by mistake and want it back please.\&quot;,\&quot;acceptedPrivacy\&quot;:true}&quot;
+</code></pre>
+<p>Required: <code>type</code>, <code>phone</code>, verified <code>sessionId</code>, <code>message</code> (20–256), <code>acceptedPrivacy: true</code>.<br />
+Optional: <code>email</code>, <code>title</code> (defaults to <code>Account Recovery</code>).</p>
+<p><strong>201</strong> <code>{ "id": "uuid", "message": { "en", "ar" }, "followUp": { "en", "ar" } }</code></p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RECOVERY_OTP_REQUIRED</code></td>
+<td>missing <code>sessionId</code></td>
+</tr>
+<tr>
+<td><code>RECOVERY_OTP_NOT_VERIFIED</code></td>
+<td>not verified / phone mismatch</td>
+</tr>
+<tr>
+<td><code>CONTACT_PHONE_REQUIRED</code></td>
+<td>no phone</td>
+</tr>
+<tr>
+<td><code>CONTACT_RATE_LIMITED</code></td>
+<td>&gt;3 submits / 15 min</td>
+</tr>
+</tbody>
+</table>
+<h3>Env (content-service)</h3>
+<pre><code>OTP_SECRET=...
+JAWALY_API_KEY=
+JAWALY_API_SECRET=
+JAWALY_SENDER=
+</code></pre>
+<p>If Jawaly keys are empty, OTP is logged in the <strong>content-service</strong> terminal.</p>
+<hr />
+<h2>2. Follow / Following (advertisers only) — user-service</h2>
+<p>Already on the API. Summary for handoff:</p>
+<ul>
+<li>Flag: <code>isAdvertiser</code> (default <code>false</code> on signup)</li>
+<li>Follow only advertisers → else <code>403 FOLLOW_NOT_ALLOWED</code></li>
+<li>Search + suggested = advertisers only</li>
+<li>Following list = advertisers only</li>
+<li>Profile flags: <code>canFollow</code>, <code>isFollowing</code>, <code>showFollowers</code>, <code>canBeFollowed</code></li>
+</ul>
+<h3>Curls</h3>
+<pre><code class="language-bash"># JWT required
+curl &quot;http://localhost:3000/users/search?q=ali&quot; -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl &quot;http://localhost:3000/users/suggested&quot; -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl http://localhost:3000/users/USER_ID -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl http://localhost:3000/users/USER_ID/following?limit=20&amp;offset=0 \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl http://localhost:3000/users/USER_ID/followers?limit=20&amp;offset=0 \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl -X POST http://localhost:3000/users/ADVERTISER_ID/follow \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl -X DELETE http://localhost:3000/users/ADVERTISER_ID/follow \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
+<p>Following list item shape (for Unfollow UI):</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;uuid&quot;,
+  &quot;username&quot;: &quot;agent1&quot;,
+  &quot;displayName&quot;: &quot;Ali Ahmed&quot;,
+  &quot;photoUrl&quot;: &quot;/uploads/...&quot;,
+  &quot;isAdvertiser&quot;: true,
+  &quot;followingCount&quot;: 3500,
+  &quot;isFollowing&quot;: true,
+  &quot;canFollow&quot;: false
+}
+</code></pre>
+<p>Empty Following list → frontend empty state (“You’re not following any advertisers yet” + Find advertisers).</p>
+<p><strong>Not built:</strong> Following posts feed, video Follow CTAs, upgrade/downgrade advertiser API.</p>
+<hr />
+<h2>3. Combined docs &amp; Postman</h2>
+<p>One collection and one frontend guide for <strong>both</strong> services:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>postman/Metr-API.postman_collection.json</code></td>
+<td>Import in Postman</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Frontend-API-Guide.md</code></td>
+<td>Full contract (AI-friendly)</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Frontend-API-Guide.pdf</code></td>
+<td>Printable handoff</td>
+</tr>
+</tbody>
+</table>
+<p>Folders: User Service (auth, profile, follows) · Content Service (About/Help/Version/Languages/Contact + recovery OTP + admin CMS).</p>
+<p>Happy path: Sign up → paste OTP from <strong>user-service</strong> console → Verify → Me / Content / Recovery.</p>
+<hr />
+<h2>4. Normal Contact Us (unchanged + recovery type)</h2>
+<pre><code class="language-bash">curl http://localhost:3001/contact/types
+curl -X POST http://localhost:3001/contact \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;title\&quot;:\&quot;Cannot login\&quot;,\&quot;type\&quot;:\&quot;ACCOUNT_ISSUE\&quot;,\&quot;message\&quot;:\&quot;I cannot sign in with my phone number today.\&quot;,\&quot;acceptedPrivacy\&quot;:true}&quot;
+</code></pre>
+<p>Types include: <code>FEEDBACK</code>, <code>BUG_REPORT</code>, <code>FEATURE_REQUEST</code>, <code>ACCOUNT_ISSUE</code>, <code>OTHER</code>, <strong><code>ACCOUNT_RECOVERY</code></strong>.</p>
+<hr />
+<h2>5. Auth reminder (user-service)</h2>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/auth/signup \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;username\&quot;:\&quot;Murabaa-1837\&quot;,\&quot;acceptedTerms\&quot;:true}&quot;
+
+curl -X POST http://localhost:3000/auth/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+
+curl http://localhost:3000/auth/me -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
+<hr />
+<h2>Not in this release</h2>
+<ul>
+<li>Video upload / feed / Scylla timeline  </li>
+<li>Search videos by username or city (Elasticsearch)  </li>
+<li>Media storage ticket (S3/etc.) — awaiting assignment  </li>
+<li>Auto account restore after recovery  </li>
+<li>Advertiser role upgrade/downgrade HTTP API  </li>
+</ul>
+<hr />
+<h2>Quick test checklist</h2>
+<ol>
+<li>content-service health: <code>GET :3001/health</code>  </li>
+<li>Recovery OTP start → console code → verify → <code>POST /contact</code> <code>ACCOUNT_RECOVERY</code>  </li>
+<li>Wrong OTP → <code>OTP_INVALID</code>; 3 fails → <code>OTP_LOCKED</code>  </li>
+<li>user-service: signup/login OTP still works  </li>
+<li>Follow advertiser OK; follow normal user → <code>FOLLOW_NOT_ALLOWED</code>  </li>
+<li>Search returns advertisers only  </li>
+</ol></body></html>

@@ -1,0 +1,1048 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Frontend API Guide</title><style>
+@page { size: A4; margin: 16mm 14mm; }
+body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.45; }
+h1 { font-size: 20pt; border-bottom: 2px solid #0f3d4c; padding-bottom: 8px; color: #0f3d4c; }
+h2 { font-size: 14pt; color: #0f3d4c; margin-top: 26px; }
+h3 { font-size: 12pt; color: #163e4a; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 9.5pt; }
+th, td { border: 1px solid #c9d4d8; padding: 5px 7px; vertical-align: top; }
+th { background: #0f3d4c; color: #fff; text-align: left; }
+tr:nth-child(even) td { background: #f4f8f9; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #eef3f4; padding: 1px 4px; border-radius: 3px; }
+pre { background: #0f3d4c; color: #e8f1f3; padding: 10px 12px; overflow-x: auto; font-size: 8.5pt; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+pre code { background: transparent; color: inherit; padding: 0; }
+hr { border: none; border-top: 1px solid #c9d4d8; margin: 20px 0; }
+</style></head><body><h1>Metr / Murabba — Frontend API Guide (user-service + content-service)</h1>
+<p><strong>Audience:</strong> mobile/web frontend<br />
+<strong>Date:</strong> 29 September 2026<br />
+<strong>Covers both backends:</strong> <code>user-service</code> (port 3000) and <code>content-service</code> (port 3001)<br />
+<strong>Postman:</strong> import <code>postman/Metr-API.postman_collection.json</code> (one collection for both services)<br />
+<strong>Also available as PDF:</strong> <code>docs/Metr-Frontend-API-Guide.pdf</code></p>
+<p><strong>Base URLs (local):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Port</th>
+<th>Base URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>user-service (auth, profile, follow)</td>
+<td>3000</td>
+<td><code>http://localhost:3000</code></td>
+</tr>
+<tr>
+<td>content-service (About, Help, Version, Languages, Contact)</td>
+<td>3001</td>
+<td><code>http://localhost:3001</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Content-Type:</strong> <code>application/json</code> except photo upload (<code>multipart/form-data</code>).<br />
+<strong>Auth:</strong> <code>Authorization: Bearer &lt;accessToken&gt;</code> where marked JWT.<br />
+<strong>Admin CMS:</strong> header <code>x-admin-key: &lt;ADMIN_API_KEY&gt;</code> (content-service only).</p>
+<p>Map UI copy to the <code>error</code> code, not HTTP status alone. User-facing text is always:</p>
+<pre><code class="language-json">{
+  &quot;error&quot;: &quot;OTP_INVALID&quot;,
+  &quot;message&quot;: { &quot;en&quot;: &quot;...&quot;, &quot;ar&quot;: &quot;...&quot; }
+}
+</code></pre>
+<p>Show <code>message.en</code> or <code>message.ar</code> from the user’s language. Extra fields (<code>attemptsRemaining</code>, <code>lockedUntil</code>, <code>resendAvailableAt</code>) can sit next to <code>error</code> / <code>message</code>.</p>
+<p><strong>Nest class-validator</strong> (wrong JSON types, extra keys, bad phone pattern on DTO) returns a <strong>different</strong> 400 shape (<code>statusCode</code>, <code>message</code> array, <code>error: "Bad Request"</code>). That is not bilingual. Fix the request; do not map those strings into UI copy.</p>
+<hr />
+<h2>Route index</h2>
+<p><strong>user-service <code>http://localhost:3000</code></strong></p>
+<table>
+<thead>
+<tr>
+<th>Auth</th>
+<th>Method</th>
+<th>Path</th>
+<th>JWT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Health</td>
+<td>GET</td>
+<td><code>/health</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Username available</td>
+<td>GET</td>
+<td><code>/users/username/available?username=</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Sign up</td>
+<td>POST</td>
+<td><code>/auth/signup</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Log in</td>
+<td>POST</td>
+<td><code>/auth/login</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Verify OTP</td>
+<td>POST</td>
+<td><code>/auth/otp/verify</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Resend OTP</td>
+<td>POST</td>
+<td><code>/auth/otp/resend</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Me</td>
+<td>GET</td>
+<td><code>/auth/me</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Update profile</td>
+<td>PATCH</td>
+<td><code>/auth/me</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Upload photo</td>
+<td>POST</td>
+<td><code>/auth/me/photo</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Logout</td>
+<td>POST</td>
+<td><code>/auth/logout</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Delete account</td>
+<td>DELETE</td>
+<td><code>/auth/account</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Profile photo file</td>
+<td>GET</td>
+<td><code>/uploads/...</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>Search advertisers</td>
+<td>GET</td>
+<td><code>/users/search?q=&amp;limit=&amp;offset=</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Suggested advertisers</td>
+<td>GET</td>
+<td><code>/users/suggested?limit=&amp;offset=</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>User profile</td>
+<td>GET</td>
+<td><code>/users/:id</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Followers</td>
+<td>GET</td>
+<td><code>/users/:id/followers?limit=&amp;offset=</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Following</td>
+<td>GET</td>
+<td><code>/users/:id/following?limit=&amp;offset=</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Follow</td>
+<td>POST</td>
+<td><code>/users/:id/follow</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Unfollow</td>
+<td>DELETE</td>
+<td><code>/users/:id/follow</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>Pagination: <code>limit</code> default <strong>20</strong>, max <strong>50</strong>; <code>offset</code> default <strong>0</strong>. <code>:id</code> is a UUID.</p>
+<p><strong>content-service <code>http://localhost:3001</code></strong></p>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Method</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Health</td>
+<td>GET</td>
+<td><code>/health</code></td>
+</tr>
+<tr>
+<td>About</td>
+<td>GET</td>
+<td><code>/about</code></td>
+</tr>
+<tr>
+<td>Help Center</td>
+<td>GET</td>
+<td><code>/help</code></td>
+</tr>
+<tr>
+<td>App Version</td>
+<td>GET</td>
+<td><code>/version</code></td>
+</tr>
+<tr>
+<td>Languages</td>
+<td>GET</td>
+<td><code>/languages</code></td>
+</tr>
+<tr>
+<td>Contact types</td>
+<td>GET</td>
+<td><code>/contact/types</code></td>
+</tr>
+<tr>
+<td>Recovery OTP start</td>
+<td>POST</td>
+<td><code>/contact/recovery/otp/start</code></td>
+</tr>
+<tr>
+<td>Recovery OTP verify</td>
+<td>POST</td>
+<td><code>/contact/recovery/otp/verify</code></td>
+</tr>
+<tr>
+<td>Recovery OTP resend</td>
+<td>POST</td>
+<td><code>/contact/recovery/otp/resend</code></td>
+</tr>
+<tr>
+<td>Submit Contact Us</td>
+<td>POST</td>
+<td><code>/contact</code></td>
+</tr>
+</tbody>
+</table>
+<p>Admin CMS (header <code>x-admin-key</code>): collection + <code>GET/PATCH/DELETE /:id</code> on <code>/admin/about</code>, <code>/admin/help-pages</code>, <code>/admin/help-categories</code>, <code>/admin/help-items</code>, <code>/admin/versions</code>, <code>/admin/contact-types</code>, <code>/admin/language-pages</code>, <code>/admin/languages</code>.</p>
+<hr />
+<h2>What is implemented (and what is not)</h2>
+<p><strong>Implemented</strong></p>
+<ul>
+<li>Sign up / log in with OTP (6 digits, 2 min, 3 tries, 5 min lockout, 30s resend, max 3 resends)</li>
+<li>Username required, unique, 3–20 <code>[A-Za-z0-9_-]+</code></li>
+<li>Phone E.164 (<code>+9665…</code>)</li>
+<li>JWT session, logout, delete account</li>
+<li>My profile header: photo, display name, username, city, bio</li>
+<li>Local photo upload (JPEG/PNG/WebP, max 5 MB)</li>
+<li>Language catalog (Arabic RTL / English LTR) — <strong>choice is stored on the device</strong>, not the server</li>
+<li>About, Help Center, App version</li>
+<li>Contact Us form</li>
+<li>Recover Deleted Account (guest): phone OTP then <code>ACCOUNT_RECOVERY</code> contact ticket</li>
+<li>Follow advertisers only; followers/following lists; search/suggestions = advertisers only</li>
+<li>Admin CRUD for About / Help / Version / Languages / contact types</li>
+</ul>
+<p><strong>Not implemented (do not call these)</strong></p>
+<ul>
+<li>Liked videos tab / unlike</li>
+<li>Following <strong>posts</strong> feed</li>
+<li>Upgrade-to-advertiser API (<code>isAdvertiser</code> is DB-only for now)</li>
+<li>Automated account restore (support reviews recovery tickets manually)</li>
+<li>Soft-delete / 30-day eligibility API (support policy only)</li>
+<li>Change-mobile / CAPTCHA</li>
+</ul>
+<hr />
+<h2>Global rules</h2>
+<ol>
+<li>Do not send extra JSON keys (<code>forbidNonWhitelisted</code>).</li>
+<li>Guest screens (About, Help, Version, Languages, Contact, health) need <strong>no JWT</strong>.</li>
+<li>After login, send JWT on user-service profile/follow routes.</li>
+<li>Pick <code>en</code> or <code>ar</code> from bilingual payloads using the language stored on the phone.</li>
+<li>Photo URLs are relative: prefix with user-service base, e.g. <code>http://localhost:3000</code> + <code>photoUrl</code>.</li>
+<li>Unknown JWT → HTTP 401 (Nest default, not bilingual).</li>
+</ol>
+<hr />
+<h2>1. Sign up</h2>
+<pre><code>1. GET  /users/username/available?username=Murabaa-1837
+2. POST /auth/signup
+3. User enters 6-digit OTP (console if 4Jawaly is not configured)
+4. POST /auth/otp/verify  → accessToken + user
+5. Save accessToken. Use it as Bearer token.
+</code></pre>
+<h3><code>GET /users/username/available?username=</code></h3>
+<p>No auth.</p>
+<p><strong>200</strong> <code>{ "available": true | false }</code><br />
+<strong>400</strong> <code>USERNAME_INVALID</code></p>
+<h3><code>POST /auth/signup</code></h3>
+<pre><code class="language-json">{
+  &quot;phone&quot;: &quot;+96651234567&quot;,
+  &quot;username&quot;: &quot;Murabaa-1837&quot;,
+  &quot;acceptedTerms&quot;: true
+}
+</code></pre>
+<p><strong>201</strong></p>
+<pre><code class="language-json">{
+  &quot;sessionId&quot;: &quot;uuid&quot;,
+  &quot;expiresAt&quot;: &quot;2026-09-28T18:00:00.000Z&quot;,
+  &quot;resendAvailableAt&quot;: &quot;2026-09-28T17:58:30.000Z&quot;,
+  &quot;attemptsRemaining&quot;: 3
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TERMS_REQUIRED</code></td>
+<td>400</td>
+<td><code>acceptedTerms</code> is not true</td>
+</tr>
+<tr>
+<td><code>USERNAME_INVALID</code></td>
+<td>400</td>
+<td>bad username</td>
+</tr>
+<tr>
+<td><code>USERNAME_TAKEN</code></td>
+<td>409</td>
+<td>username exists</td>
+</tr>
+<tr>
+<td><code>PHONE_ALREADY_REGISTERED</code></td>
+<td>409</td>
+<td>phone already has an account</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429</td>
+<td>this phone is locked; body includes <code>lockedUntil</code></td>
+</tr>
+</tbody>
+</table>
+<p>New users are <strong>normal</strong> (<code>isAdvertiser: false</code>). They cannot be followed and do not appear in search.</p>
+<hr />
+<h2>2. Log in</h2>
+<pre><code>1. POST /auth/login   { &quot;phone&quot;: &quot;+96651234567&quot; }
+2. POST /auth/otp/verify
+</code></pre>
+<p><strong>404</strong> <code>PHONE_NOT_REGISTERED</code> if the number has no account.</p>
+<hr />
+<h2>3. OTP verify / resend</h2>
+<h3><code>POST /auth/otp/verify</code></h3>
+<pre><code class="language-json">{ &quot;sessionId&quot;: &quot;uuid&quot;, &quot;code&quot;: &quot;123456&quot; }
+</code></pre>
+<p><strong>201</strong></p>
+<pre><code class="language-json">{
+  &quot;accessToken&quot;: &quot;eyJ...&quot;,
+  &quot;user&quot;: {
+    &quot;id&quot;: &quot;uuid&quot;,
+    &quot;username&quot;: &quot;Murabaa-1837&quot;,
+    &quot;phone&quot;: &quot;+96651234567&quot;,
+    &quot;displayName&quot;: null,
+    &quot;city&quot;: null,
+    &quot;bio&quot;: null,
+    &quot;photoUrl&quot;: null,
+    &quot;isAdvertiser&quot;: false
+  }
+}
+</code></pre>
+<p>Then call <code>GET /auth/me</code> for follow counts.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Extra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OTP_INVALID</code></td>
+<td>400</td>
+<td><code>attemptsRemaining</code></td>
+</tr>
+<tr>
+<td><code>OTP_EXPIRED</code></td>
+<td>400</td>
+<td>code older than 2 minutes</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429</td>
+<td><code>lockedUntil</code> after 3 wrong codes (wait 5 minutes)</td>
+</tr>
+<tr>
+<td><code>SESSION_NOT_FOUND</code></td>
+<td>404</td>
+<td>bad/consumed <code>sessionId</code></td>
+</tr>
+</tbody>
+</table>
+<h3><code>POST /auth/otp/resend</code></h3>
+<pre><code class="language-json">{ &quot;sessionId&quot;: &quot;uuid&quot; }
+</code></pre>
+<p>Same shape as signup/login start.<br />
+<strong>429</strong> <code>OTP_RESEND_COOLDOWN</code> (wait 30s) or <code>OTP_RESEND_LIMIT</code> (max 3 resends) or <code>OTP_LOCKED</code>.</p>
+<hr />
+<h2>4. Session</h2>
+<p>All of these need JWT.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/auth/me</code></td>
+<td>current user + follow stats</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/auth/logout</code></td>
+<td><code>{ "ok": true }</code> — token is dead</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/auth/account</code></td>
+<td><code>{ "ok": true }</code> — user deleted</td>
+</tr>
+</tbody>
+</table>
+<h3><code>GET /auth/me</code></h3>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;uuid&quot;,
+  &quot;username&quot;: &quot;Murabaa-1837&quot;,
+  &quot;phone&quot;: &quot;+96651234567&quot;,
+  &quot;displayName&quot;: &quot;Mohammed Ahmed&quot;,
+  &quot;city&quot;: &quot;Riyadh&quot;,
+  &quot;bio&quot;: &quot;Real estate expert...&quot;,
+  &quot;photoUrl&quot;: &quot;/uploads/profiles/uuid.jpg&quot;,
+  &quot;isAdvertiser&quot;: false,
+  &quot;followersCount&quot;: 0,
+  &quot;followingCount&quot;: 3,
+  &quot;showFollowers&quot;: false,
+  &quot;canBeFollowed&quot;: false
+}
+</code></pre>
+<p><strong>How to render My Profile header</strong></p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>photoUrl</code></td>
+<td>avatar; null → placeholder</td>
+</tr>
+<tr>
+<td><code>displayName</code></td>
+<td>big name; if null, show <code>username</code></td>
+</tr>
+<tr>
+<td><code>username</code></td>
+<td><code>@username</code></td>
+</tr>
+<tr>
+<td><code>city</code></td>
+<td>location line</td>
+</tr>
+<tr>
+<td><code>bio</code></td>
+<td>Bio</td>
+</tr>
+<tr>
+<td><code>followingCount</code></td>
+<td>Following</td>
+</tr>
+<tr>
+<td><code>followersCount</code></td>
+<td>hide if <code>showFollowers</code> is false, or show <code>0</code> not tappable</td>
+</tr>
+<tr>
+<td><code>showFollowers</code></td>
+<td>Followers tab only if true (advertisers)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>5. Edit profile</h2>
+<p>JWT.</p>
+<h3><code>PATCH /auth/me</code></h3>
+<p>Any subset:</p>
+<pre><code class="language-json">{
+  &quot;displayName&quot;: &quot;Mohammed Ahmed&quot;,
+  &quot;city&quot;: &quot;Riyadh&quot;,
+  &quot;bio&quot;: &quot;Real estate expert helping you find your dream home.&quot;
+}
+</code></pre>
+<p>Empty string clears a field (<code>null</code>).<br />
+Max: name 80, city 80, bio 500.</p>
+<p><strong>400</strong> <code>DISPLAY_NAME_INVALID</code> / <code>CITY_INVALID</code> / <code>BIO_INVALID</code></p>
+<h3><code>POST /auth/me/photo</code></h3>
+<p><code>multipart/form-data</code>, field name <strong><code>photo</code></strong>. JPEG, PNG, or WebP. Max <strong>5 MB</strong>.</p>
+<p>Returns the same user object as <code>GET /auth/me</code> (without follow stats).<br />
+Display image as <code>{userBaseUrl}{photoUrl}</code>.</p>
+<p><strong>400</strong> <code>PHOTO_REQUIRED</code> / <code>PHOTO_INVALID</code> / <code>PHOTO_TOO_LARGE</code></p>
+<hr />
+<h2>6. Language (content-service)</h2>
+<p><strong>Persist the choice on the phone</strong> (SharedPreferences / UserDefaults). Do not POST it to the API.</p>
+<h3><code>GET http://localhost:3001/languages</code> (no auth)</h3>
+<pre><code class="language-json">{
+  &quot;defaultMode&quot;: &quot;system&quot;,
+  &quot;fallbackCode&quot;: &quot;en&quot;,
+  &quot;en&quot;: { &quot;menuLabel&quot;: &quot;Language&quot;, &quot;title&quot;: &quot;Choose language&quot; },
+  &quot;ar&quot;: { &quot;menuLabel&quot;: &quot;اللغة&quot;, &quot;title&quot;: &quot;اختر اللغة&quot; },
+  &quot;languages&quot;: [
+    {
+      &quot;code&quot;: &quot;ar&quot;,
+      &quot;name&quot;: { &quot;en&quot;: &quot;Arabic&quot;, &quot;ar&quot;: &quot;العربية&quot; },
+      &quot;nativeName&quot;: &quot;العربية&quot;,
+      &quot;flag&quot;: &quot;🇸🇦&quot;,
+      &quot;direction&quot;: &quot;rtl&quot;
+    },
+    {
+      &quot;code&quot;: &quot;en&quot;,
+      &quot;name&quot;: { &quot;en&quot;: &quot;English&quot;, &quot;ar&quot;: &quot;الإنجليزية&quot; },
+      &quot;nativeName&quot;: &quot;English&quot;,
+      &quot;flag&quot;: &quot;🇺🇸&quot;,
+      &quot;direction&quot;: &quot;ltr&quot;
+    }
+  ]
+}
+</code></pre>
+<p><strong>App logic</strong></p>
+<ol>
+<li>If the user already picked <code>ar</code> or <code>en</code>, use that.</li>
+<li>Else if the device language is <code>ar</code> or <code>en</code>, use that.</li>
+<li>Else use <code>fallbackCode</code> (<code>en</code>).</li>
+<li>Apply <code>direction</code> immediately (RTL for Arabic). No app restart.</li>
+<li>For every bilingual payload, read <code>.ar</code> or <code>.en</code>.</li>
+</ol>
+<hr />
+<h2>7. Hamburger content (content-service, no auth)</h2>
+<p>Always return both languages. You pick one.</p>
+<h3><code>GET /about</code></h3>
+<p>Purpose, features list, mission. Optional <code>imageUrl</code>. Pick <code>en</code> or <code>ar</code>.</p>
+<pre><code class="language-json">{
+  &quot;appVersion&quot;: &quot;1.0.0&quot;,
+  &quot;imageUrl&quot;: null,
+  &quot;en&quot;: {
+    &quot;menuLabel&quot;: &quot;About the App&quot;,
+    &quot;title&quot;: &quot;About Murabba&quot;,
+    &quot;purposeTitle&quot;: &quot;What is this app?&quot;,
+    &quot;purpose&quot;: &quot;Murabba helps you explore what is around you.&quot;,
+    &quot;featuresTitle&quot;: &quot;What can you do with it?&quot;,
+    &quot;features&quot;: [&quot;Explore&quot;, &quot;Share&quot;, &quot;Connect&quot;],
+    &quot;missionTitle&quot;: &quot;Why was it built?&quot;,
+    &quot;mission&quot;: &quot;Discover, share, and belong.&quot;
+  },
+  &quot;ar&quot;: { }
+}
+</code></pre>
+<h3><code>GET /help</code></h3>
+<p>Categories + accordion items. Category/item <code>id</code> values are slugs and <strong>match</strong> across <code>en</code>/<code>ar</code>. Search and expand/collapse are frontend. If the request fails, show <code>emptyFallback</code>.</p>
+<pre><code class="language-json">{
+  &quot;en&quot;: {
+    &quot;menuLabel&quot;: &quot;Help Center&quot;,
+    &quot;title&quot;: &quot;Help Center&quot;,
+    &quot;intro&quot;: &quot;...&quot;,
+    &quot;emptyFallback&quot;: &quot;Help is unavailable right now.&quot;,
+    &quot;contactCta&quot;: &quot;Contact Us&quot;,
+    &quot;categories&quot;: [
+      {
+        &quot;id&quot;: &quot;account&quot;,
+        &quot;name&quot;: &quot;Account&quot;,
+        &quot;items&quot;: [
+          { &quot;id&quot;: &quot;reset-password&quot;, &quot;question&quot;: &quot;...&quot;, &quot;answer&quot;: &quot;...&quot; }
+        ]
+      }
+    ]
+  },
+  &quot;ar&quot;: { }
+}
+</code></pre>
+<h3><code>GET /version</code></h3>
+<pre><code class="language-json">{
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;build&quot;: &quot;20250707&quot;,
+  &quot;display&quot;: &quot;v1.0.0 | Build 20250707&quot;,
+  &quot;channel&quot;: &quot;production&quot;,
+  &quot;en&quot;: { &quot;menuLabel&quot;: &quot;App Version&quot;, &quot;title&quot;: &quot;App Version&quot;, &quot;fallback&quot;: &quot;Version: Unknown&quot; },
+  &quot;ar&quot;: { &quot;menuLabel&quot;: &quot;إصدار التطبيق&quot;, &quot;title&quot;: &quot;إصدار التطبيق&quot;, &quot;fallback&quot;: &quot;الإصدار: غير معروف&quot; }
+}
+</code></pre>
+<p>Footer can still use native Info.plist / Gradle when offline. If the API fails, show <code>fallback</code>.</p>
+<h3>Contact Us</h3>
+<p><code>GET /contact/types</code> → includes <code>ACCOUNT_RECOVERY</code> (<code>Account Recovery</code> / <code>استرجاع الحساب</code>) plus feedback, bug, feature, account issue, other.</p>
+<p><code>POST /contact</code> (normal types)</p>
+<pre><code class="language-json">{
+  &quot;phone&quot;: &quot;+96651234567&quot;,
+  &quot;email&quot;: &quot;user@example.com&quot;,
+  &quot;title&quot;: &quot;Cannot login&quot;,
+  &quot;type&quot;: &quot;ACCOUNT_ISSUE&quot;,
+  &quot;message&quot;: &quot;I cannot sign in with my phone number today.&quot;,
+  &quot;acceptedPrivacy&quot;: true
+}
+</code></pre>
+<p>Phone <strong>or</strong> email (or both). Title 3–120. Message 20–256. Max 3 submits / 15 min per phone or email.</p>
+<p><strong>201</strong> <code>{ "id": "uuid", "message": { "en", "ar" }, "followUp": { "en", "ar" } }</code></p>
+<h3>Recover Deleted Account (guest only — frontend hides this when logged in)</h3>
+<pre><code>1. POST /contact/recovery/otp/start   { &quot;phone&quot;: &quot;+96651234567&quot; }
+2. User enters 6-digit OTP (console if 4Jawaly empty on content-service)
+3. POST /contact/recovery/otp/verify { &quot;sessionId&quot;, &quot;code&quot; }
+4. User writes message
+5. POST /contact with type ACCOUNT_RECOVERY + same phone + sessionId + message
+</code></pre>
+<p>OTP rules match auth: <strong>2 min</strong> TTL, <strong>3</strong> attempts → <strong>5 min</strong> lockout, resend after <strong>30s</strong>, max <strong>3</strong> resends.</p>
+<p><strong>Start / resend 201</strong></p>
+<pre><code class="language-json">{
+  &quot;sessionId&quot;: &quot;uuid&quot;,
+  &quot;expiresAt&quot;: &quot;...&quot;,
+  &quot;resendAvailableAt&quot;: &quot;...&quot;,
+  &quot;attemptsRemaining&quot;: 3
+}
+</code></pre>
+<p><strong>Verify 201</strong> <code>{ "sessionId": "uuid", "verified": true, "phone": "+96651234567" }</code></p>
+<p><strong>Submit recovery</strong></p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;ACCOUNT_RECOVERY&quot;,
+  &quot;phone&quot;: &quot;+96651234567&quot;,
+  &quot;sessionId&quot;: &quot;uuid-from-verify&quot;,
+  &quot;message&quot;: &quot;I deleted my account by mistake and want it back please.&quot;,
+  &quot;acceptedPrivacy&quot;: true
+}
+</code></pre>
+<ul>
+<li><code>title</code> optional (defaults to <code>Account Recovery</code>)</li>
+<li><code>email</code> optional</li>
+<li>Phone + verified <code>sessionId</code> + message required</li>
+<li>Support reviews manually — there is <strong>no</strong> auto-restore API</li>
+</ul>
+<p>UI: lock the type dropdown to Account Recovery; show Submitting… then thank-you from <code>message</code> / <code>followUp</code>.</p>
+<hr />
+<h2>8. Follow / followers / search (user-service, JWT)</h2>
+<p>Only <strong>advertisers</strong> (<code>isAdvertiser: true</code>) can be followed, appear in search, and have a Followers list.</p>
+<p>Normal user:</p>
+<ul>
+<li><code>followersCount</code> always <code>0</code></li>
+<li><code>showFollowers: false</code> → hide Followers tab (or show empty + lock)</li>
+<li><code>canFollow: false</code> → never show Follow on their profile</li>
+<li>Following tab still lists <strong>advertisers they follow</strong></li>
+</ul>
+<h3><code>GET /users/:id</code></h3>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;uuid&quot;,
+  &quot;username&quot;: &quot;agent1&quot;,
+  &quot;displayName&quot;: &quot;Ali Ahmed&quot;,
+  &quot;city&quot;: &quot;Riyadh&quot;,
+  &quot;bio&quot;: null,
+  &quot;photoUrl&quot;: &quot;/uploads/profiles/....jpg&quot;,
+  &quot;isAdvertiser&quot;: true,
+  &quot;isSelf&quot;: false,
+  &quot;isFollowing&quot;: false,
+  &quot;canFollow&quot;: true,
+  &quot;followersCount&quot;: 12,
+  &quot;followingCount&quot;: 4,
+  &quot;showFollowers&quot;: true,
+  &quot;canBeFollowed&quot;: true
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>canFollow</code></td>
+<td>show <strong>Follow</strong></td>
+</tr>
+<tr>
+<td><code>isFollowing</code></td>
+<td>show <strong>Unfollow</strong></td>
+</tr>
+<tr>
+<td><code>isSelf</code></td>
+<td>hide Follow; this is me</td>
+</tr>
+<tr>
+<td><code>showFollowers</code></td>
+<td>show Followers tab</td>
+</tr>
+</tbody>
+</table>
+<p>No <code>phone</code> on this payload.</p>
+<h3>Lists</h3>
+<p><code>GET /users/:id/followers?limit=20&amp;offset=0</code><br />
+<code>GET /users/:id/following?limit=20&amp;offset=0</code></p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    {
+      &quot;id&quot;: &quot;uuid&quot;,
+      &quot;username&quot;: &quot;sara&quot;,
+      &quot;displayName&quot;: &quot;Sara Ahmed&quot;,
+      &quot;photoUrl&quot;: null,
+      &quot;isAdvertiser&quot;: true,
+      &quot;followingCount&quot;: 2100,
+      &quot;isFollowing&quot;: true,
+      &quot;canFollow&quot;: false
+    }
+  ],
+  &quot;total&quot;: 1,
+  &quot;showFollowers&quot;: true
+}
+</code></pre>
+<p><code>followingCount</code> on a row is <strong>how many advertisers that person follows</strong> (Figma subtitle <code>2.1 K Following</code>). Format <code>2100</code> → <code>2.1K</code> on the client.</p>
+<ul>
+<li>Followers of a <strong>normal</strong> user: <code>{ "items": [], "total": 0, "showFollowers": false }</code></li>
+<li>Following: advertisers only, newest first</li>
+<li>On a row, if <code>canFollow</code> then Follow; if <code>isFollowing</code> then Unfollow; if neither (normal user in a followers list), hide the button</li>
+</ul>
+<h3>Follow / unfollow</h3>
+<p><code>POST /users/:id/follow</code><br />
+<code>DELETE /users/:id/follow</code></p>
+<p>Both return the same profile object as <code>GET /users/:id</code>. Update the button from <code>canFollow</code> / <code>isFollowing</code> (optimistic UI is fine; rollback on error).</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FOLLOW_SELF</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>FOLLOW_NOT_ALLOWED</code></td>
+<td>403</td>
+</tr>
+<tr>
+<td><code>USER_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+</tbody>
+</table>
+<p>Follow is idempotent. Unfollow is idempotent.</p>
+<h3>Search &amp; suggested (advertisers only)</h3>
+<p><code>GET /users/search?q=ali&amp;limit=20&amp;offset=0</code><br />
+<code>GET /users/suggested?limit=20&amp;offset=0</code></p>
+<p>Same <code>items</code> + <code>total</code> shape as lists. Empty <code>q</code> → <code>{ "items": [], "total": 0 }</code>.<br />
+Normal users never appear.</p>
+<hr />
+<h2>9. Health</h2>
+<p><code>GET http://localhost:3000/health</code> → <code>{ "status": "ok", "service": "user-service", "timestamp": "..." }</code><br />
+<code>GET http://localhost:3001/health</code> → <code>{ "status": "ok", "service": "content-service", "timestamp": "..." }</code></p>
+<hr />
+<h2>curl cheat sheet</h2>
+<p>Replace tokens as needed. OTP code is in the <strong>user-service console</strong> when 4Jawaly is empty.</p>
+<pre><code class="language-bash"># Username
+curl &quot;http://localhost:3000/users/username/available?username=Murabaa-1837&quot;
+
+# Sign up
+curl -X POST http://localhost:3000/auth/signup \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;username\&quot;:\&quot;Murabaa-1837\&quot;,\&quot;acceptedTerms\&quot;:true}&quot;
+
+# Verify OTP
+curl -X POST http://localhost:3000/auth/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+
+# Me
+curl http://localhost:3000/auth/me -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+
+# Update profile
+curl -X PATCH http://localhost:3000/auth/me \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;displayName\&quot;:\&quot;Mohammed Ahmed\&quot;,\&quot;city\&quot;:\&quot;Riyadh\&quot;,\&quot;bio\&quot;:\&quot;Real estate expert helping you find your dream home.\&quot;}&quot;
+
+# Photo
+curl -X POST http://localhost:3000/auth/me/photo \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -F &quot;photo=@./avatar.jpg&quot;
+
+# Language / About / Help / Version
+curl http://localhost:3001/languages
+curl http://localhost:3001/about
+curl http://localhost:3001/help
+curl http://localhost:3001/version
+
+# Contact
+curl http://localhost:3001/contact/types
+curl -X POST http://localhost:3001/contact \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;title\&quot;:\&quot;Cannot login\&quot;,\&quot;type\&quot;:\&quot;ACCOUNT_ISSUE\&quot;,\&quot;message\&quot;:\&quot;I cannot sign in with my phone number today.\&quot;,\&quot;acceptedPrivacy\&quot;:true}&quot;
+
+# Recover deleted account (guest)
+curl -X POST http://localhost:3001/contact/recovery/otp/start \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;}&quot;
+curl -X POST http://localhost:3001/contact/recovery/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+curl -X POST http://localhost:3001/contact \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;type\&quot;:\&quot;ACCOUNT_RECOVERY\&quot;,\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;message\&quot;:\&quot;I deleted my account by mistake and want it back please.\&quot;,\&quot;acceptedPrivacy\&quot;:true}&quot;
+
+# Profile + follow
+curl http://localhost:3000/users/USER_ID -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl http://localhost:3000/users/USER_ID/following -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl -X POST http://localhost:3000/users/USER_ID/follow -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl -X DELETE http://localhost:3000/users/USER_ID/follow -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl &quot;http://localhost:3000/users/search?q=ali&quot; -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+
+# Logout / delete
+curl -X POST http://localhost:3000/auth/logout -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl -X DELETE http://localhost:3000/auth/account -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+
+# Admin CMS examples (content-service — not for the mobile app)
+curl http://localhost:3001/admin/about -H &quot;x-admin-key: metr-dev-admin-key&quot;
+curl http://localhost:3001/admin/help-categories -H &quot;x-admin-key: metr-dev-admin-key&quot;
+curl http://localhost:3001/admin/versions -H &quot;x-admin-key: metr-dev-admin-key&quot;
+curl http://localhost:3001/admin/languages -H &quot;x-admin-key: metr-dev-admin-key&quot;
+curl http://localhost:3001/admin/contact-types -H &quot;x-admin-key: metr-dev-admin-key&quot;
+</code></pre>
+<hr />
+<h2>10. Admin CMS (content-service)</h2>
+<p>Header: <code>x-admin-key: metr-dev-admin-key</code> (from content-service <code>.env</code> <code>ADMIN_API_KEY</code>).<br />
+Not for the mobile app.</p>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Collection URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>About pages</td>
+<td><code>/admin/about</code></td>
+</tr>
+<tr>
+<td>Help chrome</td>
+<td><code>/admin/help-pages</code></td>
+</tr>
+<tr>
+<td>Help categories</td>
+<td><code>/admin/help-categories</code></td>
+</tr>
+<tr>
+<td>Help Q&amp;A</td>
+<td><code>/admin/help-items</code></td>
+</tr>
+<tr>
+<td>Versions</td>
+<td><code>/admin/versions</code></td>
+</tr>
+<tr>
+<td>Languages (options)</td>
+<td><code>/admin/languages</code></td>
+</tr>
+<tr>
+<td>Language sheet labels</td>
+<td><code>/admin/language-pages</code></td>
+</tr>
+<tr>
+<td>Contact types</td>
+<td><code>/admin/contact-types</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each supports <code>GET</code> list, <code>GET /:id</code>, <code>POST</code>, <code>PATCH /:id</code>, <code>DELETE /:id</code>.<br />
+Public GETs read the <strong>active</strong> About / Help / Version row. If version is missing in DB, content-service uses <code>APP_VERSION</code> / <code>APP_BUILD</code> / <code>APP_CHANNEL</code> from <code>.env</code>.</p>
+<hr />
+<h2>Error codes (user-service)</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>USERNAME_INVALID</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>USERNAME_TAKEN</code></td>
+<td>409</td>
+</tr>
+<tr>
+<td><code>PHONE_NOT_REGISTERED</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>PHONE_ALREADY_REGISTERED</code></td>
+<td>409</td>
+</tr>
+<tr>
+<td><code>TERMS_REQUIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>SESSION_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>OTP_INVALID</code></td>
+<td>400 + <code>attemptsRemaining</code></td>
+</tr>
+<tr>
+<td><code>OTP_EXPIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429 + <code>lockedUntil</code></td>
+</tr>
+<tr>
+<td><code>OTP_RESEND_COOLDOWN</code></td>
+<td>429 + <code>resendAvailableAt</code></td>
+</tr>
+<tr>
+<td><code>OTP_RESEND_LIMIT</code></td>
+<td>429</td>
+</tr>
+<tr>
+<td><code>PHOTO_REQUIRED</code> / <code>PHOTO_INVALID</code> / <code>PHOTO_TOO_LARGE</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>DISPLAY_NAME_INVALID</code> / <code>CITY_INVALID</code> / <code>BIO_INVALID</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>USER_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>FOLLOW_SELF</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>FOLLOW_NOT_ALLOWED</code></td>
+<td>403</td>
+</tr>
+<tr>
+<td>missing/invalid JWT</td>
+<td>401 (Nest default)</td>
+</tr>
+</tbody>
+</table>
+<h2>Error codes (content-service)</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONTACT_PHONE_OR_EMAIL_REQUIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>CONTACT_PHONE_REQUIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>PHONE_INVALID</code> / <code>EMAIL_INVALID</code> / <code>TITLE_INVALID</code> / <code>CONTACT_TYPE_INVALID</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>MESSAGE_TOO_SHORT</code> / <code>MESSAGE_TOO_LONG</code> / <code>PRIVACY_REQUIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>RECOVERY_OTP_REQUIRED</code> / <code>RECOVERY_OTP_NOT_VERIFIED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>SESSION_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>OTP_INVALID</code></td>
+<td>400 + <code>attemptsRemaining</code></td>
+</tr>
+<tr>
+<td><code>OTP_EXPIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429 + <code>lockedUntil</code></td>
+</tr>
+<tr>
+<td><code>OTP_RESEND_COOLDOWN</code></td>
+<td>429 + <code>resendAvailableAt</code></td>
+</tr>
+<tr>
+<td><code>OTP_RESEND_LIMIT</code></td>
+<td>429</td>
+</tr>
+<tr>
+<td><code>CONTACT_RATE_LIMITED</code></td>
+<td>429</td>
+</tr>
+<tr>
+<td><code>ADMIN_UNAUTHORIZED</code></td>
+<td>401</td>
+</tr>
+<tr>
+<td><code>CONTENT_NOT_FOUND</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>CONTENT_CONFLICT</code></td>
+<td>409</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Postman</h2>
+<p>Import <code>postman/Metr-API.postman_collection.json</code>.</p>
+<ol>
+<li>Set <code>userBaseUrl</code> / <code>contentBaseUrl</code>.</li>
+<li>Run <strong>Sign up</strong> → copy OTP from the user-service terminal into <code>otpCode</code>.</li>
+<li>Run <strong>Verify OTP</strong> (saves <code>accessToken</code>).</li>
+<li>Run Me / Profile / Follow / Content requests.</li>
+</ol></body></html>

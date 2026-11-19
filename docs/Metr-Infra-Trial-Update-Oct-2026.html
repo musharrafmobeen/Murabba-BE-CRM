@@ -1,0 +1,191 @@
+﻿<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Infra Trial Update</title><style>@page { size: A4; margin: 16mm 14mm; }
+body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.45; }
+h1 { font-size: 17pt; border-bottom: 2px solid #0f3d4c; padding-bottom: 8px; color: #0f3d4c; }
+h2 { font-size: 13pt; color: #0f3d4c; margin-top: 20px; page-break-after: avoid; }
+h3 { font-size: 11.5pt; color: #163e4a; page-break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 14px; font-size: 9pt; page-break-inside: avoid; }
+th, td { border: 1px solid #c9d4d8; padding: 5px 7px; vertical-align: top; }
+th { background: #0f3d4c; color: #fff; text-align: left; }
+tr:nth-child(even) td { background: #f4f8f9; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #eef3f4; padding: 1px 4px; border-radius: 3px; }
+hr { border: none; border-top: 1px solid #c9d4d8; margin: 16px 0; }
+a { color: #0f3d4c; }
+ul, ol { margin: 6px 0 10px; padding-left: 22px; }
+li { margin: 3px 0; }</style></head><body><h1>Metr Backend Update - Scylla Cloud & Amazon OpenSearch Trials</h1>
+<hr />
+<h2>1. Goal</h2>
+<table><thead><tr>
+<th>Layer</th>
+<th>Product</th>
+<th>Role</th>
+</tr></thead><tbody>
+<tr>
+<td>Fast listing store</td>
+<td><strong>ScyllaDB Cloud</strong> (trial)</td>
+<td>Store published video/listing rows for fast reads</td>
+</tr>
+<tr>
+<td>Search index</td>
+<td><strong>Amazon OpenSearch Service</strong> (Free Tier)</td>
+<td>City / keyword search → return IDs → hydrate from Scylla or Postgres</td>
+</tr>
+</tbody></table>
+<hr />
+<h2>2. ScyllaDB Cloud - what we did</h2>
+<h3>Setup</h3>
+<ul><li>Created a <strong>Scylla Cloud free-trial</strong> cluster (<strong>blazing-apollo</strong>).</li><li>Updated Nest <code>content-service</code> to support Cloud connection settings:</li><li>Env vars follow the <code>SCYLLA_*</code> pattern (credentials stay in <code>.env</code>, not in git).</li></ul>
+<h3>Tests run</h3>
+<table><thead><tr>
+<th>Test</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr>
+<td>TCP / driver connect to Cloud</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Authenticate with Cloud user</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Use / create keyspace <code>metr</code></td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Upsert video/listing row</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>List / read rows</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Delete row</td>
+<td><strong>Pass</strong></td>
+</tr>
+</tbody></table>
+<h3>Outcome</h3>
+<ul><li><strong>Scylla Cloud works</strong> with our Nest integration for the trial cluster.</li><li>Suitable for <strong>driver / TLS / CQL validation</strong>.</li><li>Trial should be <strong>closed when evaluation is finished</strong> so it does not convert to paid usage unexpectedly.</li><li>Credentials should be <strong>rotated</strong> after sharing / trial end.</li></ul>
+<hr />
+<h2>3. Amazon OpenSearch Service - what we did</h2>
+<h3>Setup (AWS Free Tier-shaped domain)</h3>
+<table><thead><tr>
+<th>Setting</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Domain name</td>
+<td><code>metr-search-dev</code></td>
+</tr>
+<tr>
+<td>Engine</td>
+<td>OpenSearch <strong>3.7</strong></td>
+</tr>
+<tr>
+<td>Region</td>
+<td><strong>ap-south-1</strong> (Mumbai) - Free Tier test region</td>
+</tr>
+<tr>
+<td>Topology</td>
+<td><strong>1-AZ without standby</strong></td>
+</tr>
+<tr>
+<td>Data nodes</td>
+<td><strong>1 × t3.small.search</strong></td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><strong>10 GiB GP3</strong></td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Public, IPv4</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Fine-grained access control + master user (<code>metr_opensearch</code>)</td>
+</tr>
+<tr>
+<td>Encryption</td>
+<td>HTTPS, node-to-node, encryption at rest (required with FGAC)</td>
+</tr>
+<tr>
+<td>Domain access policy</td>
+<td><strong>Only use fine-grained access control</strong> (not “deny all”)</td>
+</tr>
+</tbody></table>
+<h3>App wiring</h3>
+<ul><li>Pointed <code>content-service</code> at the domain endpoint via:</li><li>Replaced <code>@elastic/elasticsearch</code> with <strong><code>@opensearch-project/opensearch</code></strong> - the Elasticsearch 8 client <strong>rejects</strong> OpenSearch (“unknown product”).</li><li>Index mappings for city search fields (cityId, city names EN/AR, title, status, publishedAt, etc.).</li></ul>
+<h3>Tests run</h3>
+<table><thead><tr>
+<th>Test</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr>
+<td>HTTPS + basic auth to domain root</td>
+<td><strong>Pass</strong> (confirmed working master password)</td>
+</tr>
+<tr>
+<td>Cluster info (OpenSearch 3.7)</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Create index <code>metr_videos</code></td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Index a smoke document</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Search by title (e.g. match “Riyadh”)</td>
+<td><strong>Pass</strong> (1 hit)</td>
+</tr>
+<tr>
+<td>Delete smoke document</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Nest build</td>
+<td><strong>Pass</strong></td>
+</tr>
+<tr>
+<td>Search unit tests (<code>search.service.spec.ts</code>)</td>
+<td><strong>Pass</strong> (3/3)</td>
+</tr>
+</tbody></table>
+<h3>Outcome</h3>
+<ul><li><strong>OpenSearch Free Tier domain is live and reachable</strong> from our stack.</li><li>Nest search module can create/use the <code>metr_videos</code> index with FGAC master-user auth.</li><li>Next step for product use: run the app against real publish → index → <code>/search</code> city flows end-to-end.</li></ul>
+<hr />
+<h2>4. Pricing & recommendation (summary)</h2>
+<table><thead><tr>
+<th>Topic</th>
+<th>Recommendation for Metr (Saudi)</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Scylla near-term</strong></td>
+<td>Prefer <strong>EC2 in a Middle East region</strong> (or Postgres-only if volume is tiny). Use Cloud <strong>trial only</strong> to validate. Managed Scylla Cloud often lands around <strong>~$20k/year</strong> entry-level - early for MVP.</td>
+</tr>
+<tr>
+<td><strong>Search</strong></td>
+<td>Prefer <strong>Amazon OpenSearch</strong> in the <strong>same</strong> region as the app. Free Tier for eval; small production domains are typically <strong>hundreds $/month</strong>, not tens of thousands.</td>
+</tr>
+<tr>
+<td><strong>Region</strong></td>
+<td>Mumbai is fine for this Free Tier experiment. For Saudi latency / residency, plan <strong>Bahrain (<code>me-south-1</code>) / UAE (<code>me-central-1</code>)</strong>, then <strong>Saudi Region (<code>me-central-2</code>)</strong> when compliance requires in-Kingdom data.</td>
+</tr>
+<tr>
+<td><strong>Trials</strong></td>
+<td>Close Scylla Cloud trial when done; keep OpenSearch within Free Tier limits (1× <code>t3.small.search</code>, ≤10 GB, single-AZ).</td>
+</tr>
+</tbody></table>
+<hr />
+<h2>5. Also delivered this period (product context)</h2>
+<ul><li><strong>Add Post</strong> backend (posts / media / files)  </li><li><strong>Search by city</strong> APIs (cities EN/AR, <code>cityId</code>, index → hydrate Scylla/Postgres)  </li><li>Soft-delete <strong>guide</strong> shared earlier (implementation still pending)  </li><li><strong>Profile Settings</strong> still deferred  </li></ul>
+<hr />
+<h2>6. Next steps</h2>
+<ol><li>End-to-end: publish a post → confirm OpenSearch index + Scylla row → hit city search API  </li><li>Tear down / close <strong>Scylla Cloud</strong> trial when finished; rotate passwords  </li><li>Decide production region (ME vs stay on Mumbai for staging only)  </li><li>Profile Settings / soft-delete code when prioritized  </li></ol>
+<hr />
+<h2>7. Attachments to share</h2>
+<ol><li><strong>This update</strong> - <code>Metr-Infra-Trial-Update-Oct-2026.md</code> / <code>.pdf</code>  </li><li><strong>Pricing & recommendations</strong> - <code>Metr-Scylla-OpenSearch-Pricing.pdf</code>  </li><li>Optional shorter weekly note - <code>Metr-Weekly-Update-Oct-2026.pdf</code>  </li></ol>
+<hr /></body></html>

@@ -1,0 +1,396 @@
+﻿<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Application Features</title><style>@page { size: A4; margin: 16mm 14mm; }
+body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.45; }
+h1 { font-size: 20pt; border-bottom: 2px solid #0f3d4c; padding-bottom: 8px; color: #0f3d4c; }
+h2 { font-size: 14pt; color: #0f3d4c; margin-top: 26px; page-break-after: avoid; }
+h3 { font-size: 12pt; color: #163e4a; page-break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 9.5pt; }
+th, td { border: 1px solid #c9d4d8; padding: 5px 7px; vertical-align: top; }
+th { background: #0f3d4c; color: #fff; text-align: left; }
+tr:nth-child(even) td { background: #f4f8f9; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #eef3f4; padding: 1px 4px; border-radius: 3px; }
+pre { background: #0f3d4c; color: #e8f1f3; padding: 10px 12px; overflow-x: auto; font-size: 8.5pt; border-radius: 6px; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+pre code { background: transparent; color: inherit; padding: 0; }
+hr { border: none; border-top: 1px solid #c9d4d8; margin: 20px 0; }
+ul { margin: 6px 0 10px 18px; }
+li { margin: 2px 0; }
+a { color: #0f3d4c; }</style></head><body>
+<h1>Metr Application — Current Features &amp; API Reference</h1>
+<p><strong>Audience:</strong> frontend, QA, stakeholders  </p>
+<p><strong>Date:</strong> 19 November 2026  </p>
+<p><strong>Services:</strong> <code>user-service</code> (<code>:3000</code>) · <code>content-service</code> (<code>:3001</code>)  </p>
+<p><strong>Routes inventory (old + new):</strong> <code>docs/Metr-API-Routes.json</code>  </p>
+<p><strong>Postman:</strong> <code>postman/Metr-API.postman_collection.json</code></p>
+<p>This document describes <strong>everything currently implemented</strong> on the local backends: auth, soft-delete, follows, advertiser posts, search, comments, likes, reports, CMS, and contact/recovery — with curls and response shapes.</p>
+<hr />
+<h2>1. Architecture snapshot</h2>
+<table><thead><tr><th>Layer Role</th></tr></thead><tbody><tr><td><strong>Postgres</strong> Canonical source of truth (users, posts, comments, likes, reports, CMS)</td></tr><tr><td><strong>ScyllaDB</strong> (optional) Video/listing store + engagement dual-write when <code>CONTACT_POINTS</code> set</td></tr><tr><td><strong>OpenSearch</strong> (optional) Free-text search; falls back to Postgres if unavailable</td></tr><tr><td><strong>user-service :3000</strong> Auth, profile, follows, admin user restore</td></tr><tr><td><strong>content-service :3001</strong> Posts, search, engagement, CMS, contact</td></tr></tbody></table>
+<p><strong>Identity rule:</strong> published listing <code>videoId</code> === <code>postId</code> (same UUID).</p>
+<p><strong>Errors (bilingual):</strong></p>
+<pre><code>{ "error": "CODE", "message": { "en": "...", "ar": "..." } }</code></pre>
+<p>Show <code>message.en</code> or <code>message.ar</code> from the device language. Map UI to <code>error</code>, not HTTP alone.</p>
+<p><strong>Auth headers</strong></p>
+<table><thead><tr><th>Kind Header</th></tr></thead><tbody><tr><td>User JWT <code>Authorization: Bearer &lt;accessToken&gt;</code></td></tr><tr><td>Admin <code>x-admin-key: &lt;ADMIN_API_KEY&gt;</code> (local default often <code>metr-dev-admin-key</code>)</td></tr></tbody></table>
+<hr />
+<h2>2. Old vs new (quick map)</h2>
+<table><thead><tr><th>Status Meaning</th></tr></thead><tbody><tr><td><strong>Old</strong> Documented in Sep/Oct Frontend API Guide</td></tr><tr><td><strong>Changed</strong> Same path, new behavior/fields</td></tr><tr><td><strong>New</strong> Added since that guide</td></tr></tbody></table>
+<h3>Changed</h3>
+<ul><li><code>POST /auth/login</code> → returns <code>isActive</code> / <code>recoverable</code></li><li><code>POST /auth/otp/verify</code> → returns <code>isActive</code></li><li><code>DELETE /auth/account</code> → soft-delete (<code>INACTIVE</code>), not hard delete</li></ul>
+<h3>New feature groups</h3>
+<p><strong>1.</strong> Admin restore user  </p>
+<p><strong>2.</strong> Advertiser posts draft → publish  </p>
+<p><strong>3.</strong> Search / listing feed (+ <code>likeCount</code>, <code>commentCount</code>)  </p>
+<p><strong>4.</strong> Video comments (1-level replies + reactions)  </p>
+<p><strong>5.</strong> Video likes / liked tab  </p>
+<p><strong>6.</strong> Report video + admin queue  </p>
+<p><strong>7.</strong> Admin deactivate advertiser posts  </p>
+<p>Full machine-readable list: <strong><code>docs/Metr-API-Routes.json</code></strong>.</p>
+<hr />
+<h2>3. Health</h2>
+<pre><code>curl http://localhost:3000/health
+curl http://localhost:3001/health</code></pre>
+<p><strong>200</strong> <code>{ "status":"ok", "service":"user-service|content-service", "timestamp":"..." }</code></p>
+<hr />
+<h2>4. Auth (signup / login / OTP)</h2>
+<h3>OTP rules (auth + recovery)</h3>
+<table><thead><tr><th>Rule Value</th></tr></thead><tbody><tr><td>Length 6 digits</td></tr><tr><td>TTL 2 minutes</td></tr><tr><td>Max wrong attempts 3 → lock 5 minutes</td></tr><tr><td>Resend cooldown 30 seconds</td></tr><tr><td>Max resends 3 / session</td></tr></tbody></table>
+<p>If 4Jawaly is not configured, OTP is logged in the <strong>user-service</strong> (or content-service for recovery) terminal: <code>OTP for +9665…: 123456</code>.</p>
+<h3>Username available (old)</h3>
+<pre><code>curl "http://localhost:3000/users/username/available?username=Murabaa-1837"</code></pre>
+<p><strong>200</strong> <code>{ "available": true|false }</code></p>
+<h3>Sign up (old)</h3>
+<pre><code>curl -X POST http://localhost:3000/auth/signup \
+  -H "Content-Type: application/json" \
+  -d "{\"phone\":\"+96651234567\",\"username\":\"Murabaa-1837\",\"acceptedTerms\":true}"</code></pre>
+<p><code>username</code> optional → auto <code>user-####</code>. New users are normal (<code>isAdvertiser: false</code>).</p>
+<p><strong>201</strong> <code>{ sessionId, expiresAt, resendAvailableAt, attemptsRemaining }</code></p>
+<table><thead><tr><th>Error HTTP</th></tr></thead><tbody><tr><td><code>TERMS_REQUIRED</code> 400</td></tr><tr><td><code>USERNAME_INVALID</code> 400</td></tr><tr><td><code>USERNAME_TAKEN</code> 409</td></tr><tr><td><code>PHONE_ALREADY_REGISTERED</code> 409 (includes soft-deleted phones)</td></tr><tr><td><code>OTP_LOCKED</code> 429</td></tr></tbody></table>
+<h3>Log in (changed — <code>isActive</code>)</h3>
+<pre><code>curl -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d "{\"phone\":\"+96651234567\"}"</code></pre>
+<p><strong>Active account</strong></p>
+<pre><code>{
+  "isActive": true,
+  "sessionId": "uuid",
+  "expiresAt": "...",
+  "resendAvailableAt": "...",
+  "attemptsRemaining": 3
+}</code></pre>
+<p><strong>Soft-deleted account (no OTP session)</strong></p>
+<pre><code>{ "isActive": false, "recoverable": true }</code></pre>
+<p>Frontend must <strong>not</strong> treat this as “phone doesn’t exist”. Unknown phones still return <strong>404</strong> <code>PHONE_NOT_REGISTERED</code>.</p>
+<h3>Verify OTP (changed — <code>isActive</code> on response)</h3>
+<pre><code>curl -X POST http://localhost:3000/auth/otp/verify \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"SESSION_ID\",\"code\":\"123456\"}"</code></pre>
+<p><strong>201</strong></p>
+<pre><code>{
+  "accessToken": "eyJ...",
+  "isActive": true,
+  "user": {
+    "id": "uuid",
+    "username": "Murabaa-1837",
+    "phone": "+96651234567",
+    "displayName": null,
+    "city": null,
+    "bio": null,
+    "photoUrl": null,
+    "isAdvertiser": false,
+    "status": "ACTIVE"
+  }
+}</code></pre>
+<table><thead><tr><th>Error Notes</th></tr></thead><tbody><tr><td><code>OTP_INVALID</code> + <code>attemptsRemaining</code></td></tr><tr><td><code>OTP_EXPIRED</code> </td></tr><tr><td><code>OTP_LOCKED</code> + <code>lockedUntil</code></td></tr><tr><td><code>SESSION_NOT_FOUND</code> </td></tr><tr><td><code>ACCOUNT_INACTIVE</code> Deactivated between start &amp; verify</td></tr></tbody></table>
+<h3>Resend OTP (old)</h3>
+<pre><code>curl -X POST http://localhost:3000/auth/otp/resend \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"SESSION_ID\"}"</code></pre>
+<h3>Me / update / photo / logout (old)</h3>
+<pre><code>curl http://localhost:3000/auth/me -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl -X PATCH http://localhost:3000/auth/me \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"displayName\":\"Mohammed Ahmed\",\"city\":\"Riyadh\",\"bio\":\"Hello\"}"
+
+curl -X POST http://localhost:3000/auth/me/photo \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -F "photo=@./avatar.jpg"
+
+curl -X POST http://localhost:3000/auth/logout \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p>Photo URLs are relative — prefix with <code>http://localhost:3000</code>.</p>
+<hr />
+<h2>5. Soft-delete &amp; restore</h2>
+<h3>Delete account (changed → soft)</h3>
+<pre><code>curl -X DELETE http://localhost:3000/auth/account \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p><strong>200</strong></p>
+<pre><code>{ "ok": true, "status": "INACTIVE", "role": "USER" }</code></pre>
+<p>Advertiser example:</p>
+<pre><code>{ "ok": true, "status": "INACTIVE", "role": "ADVERTISER", "unpublishedPosts": true }</code></pre>
+<p><strong>Side effects</strong></p>
+<ul><li><code>status = INACTIVE</code>; JWT invalidated  </li><li>Follows cleared  </li><li>Advertiser published posts → <code>INACTIVE</code> (hidden from search) via content-service admin deactivate  </li></ul>
+<h3>Admin restore (new)</h3>
+<pre><code>curl -X POST http://localhost:3000/admin/users/USER_ID/restore \
+  -H "x-admin-key: metr-dev-admin-key" \
+  -H "Content-Type: application/json" \
+  -d "{}"</code></pre>
+<p>Optional body: <code>{ "username": "new_name" }</code>.  </p>
+<p>Ads stay inactive until republished. Recovery <strong>contact ticket does not auto-restore</strong>.</p>
+<h3>Admin deactivate posts (new)</h3>
+<pre><code>curl -X POST http://localhost:3001/admin/posts/advertisers/ADVERTISER_ID/deactivate \
+  -H "x-admin-key: metr-dev-admin-key"</code></pre>
+<p><strong>200</strong> <code>{ "ok": true, "deactivated": 1 }</code></p>
+<hr />
+<h2>6. Follow advertisers (old)</h2>
+<p>Advertisers only (<code>isAdvertiser: true</code>). There is <strong>no</strong> public upgrade-to-advertiser API yet — set in DB for local testing.</p>
+<pre><code>curl "http://localhost:3000/users/search?q=ali&amp;limit=20&amp;offset=0" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl "http://localhost:3000/users/suggested?limit=20" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl http://localhost:3000/users/USER_ID \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl "http://localhost:3000/users/USER_ID/followers?limit=20&amp;offset=0" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl "http://localhost:3000/users/USER_ID/following?limit=20&amp;offset=0" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl -X POST http://localhost:3000/users/ADVERTISER_ID/follow \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+curl -X DELETE http://localhost:3000/users/ADVERTISER_ID/follow \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p>Non-advertiser follow → <strong>403</strong> <code>FOLLOW_NOT_ALLOWED</code>.  </p>
+<p>Pagination: <code>limit</code> default 20, max 50; <code>offset</code> default 0.</p>
+<hr />
+<h2>7. Advertiser posts (new)</h2>
+<p>All require JWT + <code>isAdvertiser</code>.</p>
+<h3>Create draft → patch → license → media → publish</h3>
+<pre><code># 1) Draft
+curl -X POST http://localhost:3001/posts \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# 2) Patch fields
+curl -X PATCH http://localhost:3001/posts/POST_ID \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"goal\":\"REACH\",\"hasLicense\":true,\"licenseNumber\":\"512345356\",\"licenseIdType\":\"NATIONAL_ID\",\"propertyType\":\"villa\",\"adType\":\"sale\",\"cityId\":\"CITY_UUID\",\"street\":\"King Fahd Rd\",\"district\":\"Al-Worood\",\"areaSqm\":320,\"price\":1500000,\"propertyUse\":\"residential\",\"description\":\"Villa with garden in Riyadh\"}"
+
+# 3) Validate license
+curl -X POST http://localhost:3001/posts/POST_ID/license/validate \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"licenseNumber\":\"512345356\",\"licenseIdType\":\"NATIONAL_ID\"}"
+
+# 4) Upload media (multipart)
+curl -X POST http://localhost:3001/posts/POST_ID/media \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -F "file=@./cover.jpg"
+
+# 5) Publish
+curl -X POST http://localhost:3001/posts/POST_ID/publish \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<h3>Other post routes</h3>
+<pre><code>curl http://localhost:3001/posts/me -H "Authorization: Bearer ACCESS_TOKEN"
+curl http://localhost:3001/posts/POST_ID -H "Authorization: Bearer ACCESS_TOKEN"
+curl -X DELETE http://localhost:3001/posts/POST_ID/media/MEDIA_ID \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+curl -X POST http://localhost:3001/posts/POST_ID/files \
+  -H "Authorization: Bearer ACCESS_TOKEN" -F "file=@./deed.pdf"
+curl -X DELETE http://localhost:3001/posts/POST_ID/files/FILE_ID \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p><strong>Key fields:</strong> <code>goal</code> (<code>REACH</code>|<code>MAP</code>|<code>BROKERS</code>), license, <code>propertyType</code>, <code>adType</code>, <code>cityId</code>, location, <code>areaSqm</code>, <code>price</code>, rooms/services, <code>description</code>, <code>coverMediaId</code>.</p>
+<p><strong>Common errors:</strong> <code>POST_ADVERTISER_ONLY</code>, <code>POST_NOT_DRAFT</code>, <code>POST_FIELDS_REQUIRED</code>, <code>POST_LICENSE_INVALID</code>, <code>POST_DESCRIPTION_REQUIRED</code>, <code>POST_MEDIA_*</code>.</p>
+<hr />
+<h2>8. Search &amp; listing feed (new)</h2>
+<p>Routing:</p>
+<p><strong>1.</strong> <strong>Keyed</strong> (<code>cityId</code> / <code>advertiserId</code> / <code>type</code>) → store (Scylla → Postgres)  </p>
+<p><strong>2.</strong> <strong>Free text</strong> → OpenSearch → hydrate store → Postgres fallback  </p>
+<p><strong>3.</strong> Unified <code>/search?q=</code> also returns users + cities  </p>
+<h3>Unified</h3>
+<pre><code>curl "http://localhost:3001/search?q="
+curl "http://localhost:3001/search?q=Riyadh&amp;limit=20&amp;offset=0"
+curl "http://localhost:3001/search?q=garden"</code></pre>
+<p><strong>Shape</strong></p>
+<pre><code>{
+  "users": [{ "id": "uuid", "username": "...", "isAdvertiser": true }],
+  "usersTotal": 0,
+  "cities": [],
+  "videos": [],
+  "totalVideos": 0
+}</code></pre>
+<h3>Cities autocomplete</h3>
+<pre><code>curl "http://localhost:3001/search/cities?q=Riy"</code></pre>
+<h3>Keyed videos</h3>
+<pre><code>curl "http://localhost:3001/search/videos?cityId=CITY_UUID&amp;type=villa&amp;limit=20"
+curl "http://localhost:3001/search/videos?advertiserId=USER_UUID"</code></pre>
+<h3>Detail</h3>
+<pre><code>curl http://localhost:3001/search/videos/VIDEO_OR_POST_ID</code></pre>
+<p><strong>Card / feed item (engagement fields included)</strong></p>
+<pre><code>{
+  "videoId": "uuid",
+  "postId": "uuid",
+  "title": "...",
+  "thumbnailUrl": "/uploads/...",
+  "cityId": "uuid",
+  "city": "Riyadh",
+  "cityAr": "الرياض",
+  "district": "Al-Worood",
+  "price": 1500000,
+  "propertyType": "villa",
+  "advertiserId": "uuid",
+  "advertiserUsername": "user-1234",
+  "likeCount": 12,
+  "commentCount": 3
+}</code></pre>
+<p>Detail also includes <code>description</code>, <code>media[]</code>, <code>publishedAt</code>, <code>status</code>.  </p>
+<p>Inactive listings → <strong>404</strong> <code>POST_NOT_FOUND</code>.</p>
+<hr />
+<h2>9. Video comments (new)</h2>
+<p><code>videoId</code> = published post UUID. Replies are <strong>one level only</strong> (reply-to-reply → <code>COMMENT_REPLY_DEPTH</code>).</p>
+<pre><code># List (guest OK; JWT fills myReaction)
+curl "http://localhost:3001/videos/VIDEO_ID/comments?limit=20&amp;offset=0"
+
+# Create root
+curl -X POST http://localhost:3001/videos/VIDEO_ID/comments \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"body\":\"Nice listing\"}"
+
+# Reply
+curl -X POST http://localhost:3001/videos/VIDEO_ID/comments \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"body\":\"Thanks!\",\"parentId\":\"COMMENT_ID\"}"
+
+# Reaction
+curl -X PUT http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID/reactions \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"type\":\"LOVE\"}"
+
+# Clear reaction
+curl -X DELETE http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID/reactions \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# Soft-delete own comment
+curl -X DELETE http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p><strong>Reaction types:</strong> <code>LIKE</code> | <code>LOVE</code> | <code>LAUGH</code> | <code>WOW</code> | <code>SAD</code></p>
+<p><strong>List item shape</strong></p>
+<pre><code>{
+  "id": "uuid",
+  "videoId": "uuid",
+  "parentId": null,
+  "body": "...",
+  "createdAt": "...",
+  "author": {
+    "id": "uuid",
+    "username": "...",
+    "displayName": null,
+    "photoUrl": null,
+    "isDeleted": false
+  },
+  "replyCount": 1,
+  "reactionCounts": { "LIKE": 0, "LOVE": 1, "LAUGH": 0, "WOW": 0, "SAD": 0 },
+  "myReaction": "LOVE",
+  "replies": []
+}</code></pre>
+<p>Inactive authors show as <code>Deleted User</code> / <code>Deleted Advertiser</code> with <code>isDeleted: true</code>.</p>
+<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>COMMENT_EMPTY</code> blank body</td></tr><tr><td><code>COMMENT_TOO_LONG</code> &gt;500</td></tr><tr><td><code>COMMENT_PROFANITY</code> blocked words</td></tr><tr><td><code>COMMENT_REPLY_DEPTH</code> reply to a reply</td></tr><tr><td><code>COMMENT_RATE_LIMITED</code> &gt;10 creates / min</td></tr><tr><td><code>COMMENT_FORBIDDEN</code> delete not owner</td></tr></tbody></table>
+<p>Engagement is dual-written to Scylla when configured; Postgres remains canonical.</p>
+<hr />
+<h2>10. Video likes (new)</h2>
+<pre><code># Status (guest → liked:false)
+curl http://localhost:3001/videos/VIDEO_ID/likes
+
+# Like (idempotent)
+curl -X POST http://localhost:3001/videos/VIDEO_ID/likes \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# Unlike
+curl -X DELETE http://localhost:3001/videos/VIDEO_ID/likes \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# Toggle
+curl -X PUT http://localhost:3001/videos/VIDEO_ID/likes/toggle \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# Liked tab
+curl "http://localhost:3001/videos/liked?limit=20&amp;offset=0" \
+  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<p><strong>Status / mutate response:</strong> <code>{ "videoId", "liked", "likeCount" }</code>  </p>
+<p><strong>Rate limit:</strong> <code>LIKE_RATE_LIMITED</code> (30 creates / min).</p>
+<hr />
+<h2>11. Report video (new)</h2>
+<pre><code>curl http://localhost:3001/videos/report-categories
+
+curl -X POST http://localhost:3001/videos/VIDEO_ID/reports \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"category\":\"INAPPROPRIATE\"}"
+
+# OTHER requires message
+curl -X POST http://localhost:3001/videos/VIDEO_ID/reports \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"category\":\"OTHER\",\"message\":\"Misleading price\"}"
+
+# Admin queue
+curl "http://localhost:3001/admin/video-reports?limit=50&amp;offset=0" \
+  -H "x-admin-key: metr-dev-admin-key"</code></pre>
+<p><strong>Categories:</strong> <code>SPAM_MISLEADING</code> · <code>INAPPROPRIATE</code> · <code>FRAUD_SCAM</code> · <code>OTHER</code></p>
+<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>REPORT_OTHER_DETAILS_REQUIRED</code> OTHER without message</td></tr><tr><td><code>REPORT_ALREADY_EXISTS</code> duplicate for same user/video</td></tr><tr><td><code>REPORT_RATE_LIMITED</code> &gt;5 / min</td></tr></tbody></table>
+<p>Success thank-you is bilingual in <code>message.en</code> / <code>message.ar</code>.</p>
+<hr />
+<h2>12. Public CMS (old)</h2>
+<pre><code>curl http://localhost:3001/about
+curl http://localhost:3001/help
+curl http://localhost:3001/version
+curl http://localhost:3001/languages</code></pre>
+<p>Language <strong>choice is device-local</strong> — catalog only from API.</p>
+<hr />
+<h2>13. Contact Us &amp; guest account recovery (old)</h2>
+<p>Recovery is <strong>manual support intake</strong>. OTP proves phone ownership; ticket type <code>ACCOUNT_RECOVERY</code>. Restore is still <strong>admin</strong> on user-service.</p>
+<pre><code>curl http://localhost:3001/contact/types
+
+curl -X POST http://localhost:3001/contact/recovery/otp/start \
+  -H "Content-Type: application/json" \
+  -d "{\"phone\":\"+96651234567\"}"
+
+curl -X POST http://localhost:3001/contact/recovery/otp/verify \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"SESSION_ID\",\"code\":\"123456\"}"
+
+curl -X POST http://localhost:3001/contact/recovery/otp/resend \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"SESSION_ID\"}"
+
+curl -X POST http://localhost:3001/contact \
+  -H "Content-Type: application/json" \
+  -d "{\"type\":\"ACCOUNT_RECOVERY\",\"phone\":\"+96651234567\",\"sessionId\":\"SESSION_ID\",\"message\":\"I deleted my account by mistake and want it back please.\",\"acceptedPrivacy\":true}"</code></pre>
+<p><strong>201</strong> <code>{ id, message: {en,ar}, followUp: {en,ar} }</code></p>
+<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>RECOVERY_OTP_REQUIRED</code> missing session</td></tr><tr><td><code>RECOVERY_OTP_NOT_VERIFIED</code> not verified / phone mismatch</td></tr><tr><td><code>CONTACT_RATE_LIMITED</code> &gt;3 / 15 min</td></tr></tbody></table>
+<hr />
+<h2>14. Admin CMS (old)</h2>
+<p>All require <code>x-admin-key</code>. Pattern: <code>GET /</code> · <code>GET /:id</code> · <code>POST /</code> · <code>PATCH /:id</code> · <code>DELETE /:id</code></p>
+<table><thead><tr><th>Prefix Resource</th></tr></thead><tbody><tr><td><code>/admin/about</code> About pages</td></tr><tr><td><code>/admin/help-pages</code> Help page shells</td></tr><tr><td><code>/admin/help-categories</code> Categories</td></tr><tr><td><code>/admin/help-items</code> Q&amp;A items</td></tr><tr><td><code>/admin/versions</code> App versions</td></tr><tr><td><code>/admin/language-pages</code> Language page chrome</td></tr><tr><td><code>/admin/languages</code> Language options</td></tr><tr><td><code>/admin/contact-types</code> Contact type codes</td></tr></tbody></table>
+<pre><code>curl http://localhost:3001/admin/about -H "x-admin-key: metr-dev-admin-key"</code></pre>
+<hr />
+<h2>15. Local smoke / QA</h2>
+<table><thead><tr><th>Script Covers</th></tr></thead><tbody><tr><td><code>user-service/scripts/auth-isactive-smoke.ps1</code> Soft-delete login UX</td></tr><tr><td><code>content-service/scripts/comments-reports-smoke.ps1</code> Comments + reports</td></tr><tr><td><code>content-service/scripts/extensive-smoke.ps1</code> Publish + search routing</td></tr><tr><td><code>content-service/scripts/full-local-smoke.ps1</code> End-to-end all new features</td></tr></tbody></table>
+<p>Unit tests: <code>user-service</code> 46 · <code>content-service</code> 73 (as of 19 Nov 2026 local run).</p>
+<p><strong>Note:</strong> With empty Scylla <code>CONTACT_POINTS</code>, engagement sync no-ops; Postgres is still correct for API responses.</p>
+<hr />
+<h2>16. Not implemented (do not call)</h2>
+<ul><li>Public upgrade-to-advertiser API  </li><li>Automated restore from recovery ticket  </li><li>Following <strong>posts</strong> feed  </li><li>Change-mobile / CAPTCHA  </li><li>Tags search (ticket discussed, not built)</li></ul>
+<hr />
+<h2>17. Related files</h2>
+<table><thead><tr><th>File Purpose</th></tr></thead><tbody><tr><td><code>docs/Metr-API-Routes.json</code> Machine-readable old/new/changed routes</td></tr><tr><td><code>docs/Metr-Application-Features.pdf</code> This guide (printable)</td></tr><tr><td><code>docs/Metr-Frontend-API-Guide.md</code> Earlier frontend contract (Sep 2026)</td></tr><tr><td><code>docs/Metr-Soft-Delete-Account-Guide.md</code> Soft-delete deep dive</td></tr><tr><td><code>docs/Metr-Recent-Changes.md</code> Oct 2026 delta note</td></tr><tr><td><code>postman/Metr-API.postman_collection.json</code> Postman collection</td></tr></tbody></table>
+<hr />
+<p>*End of Metr Application Features — 19 November 2026*</p>
+</body></html>
