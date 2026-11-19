@@ -13,4 +13,13 @@ export class AuthUser {
 
   @Column({ default: false })
   isAdvertiser: boolean;
+
+  @Column({ type: 'varchar', nullable: true })
+  displayName: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  photoPath: string | null;
+
+  @Column({ type: 'varchar', default: 'ACTIVE' })
+  status: 'ACTIVE' | 'INACTIVE';
 }

@@ -65,13 +65,24 @@ export class AuthService {
   async login(dto: LoginDto) {
     const phone = normalizePhone(dto.phone);
     const user = await this.users.findByPhone(phone);
-    // Soft-deleted accounts look unregistered (recovery is support/admin).
-    if (!user || !this.users.isActive(user)) {
+    if (!user) {
       throw new AppError(ErrorCode.PHONE_NOT_REGISTERED, HttpStatus.NOT_FOUND);
     }
 
+    // Known phone: always return isActive so the client can branch without guessing.
+    if (!this.users.isActive(user)) {
+      return {
+        isActive: false as const,
+        recoverable: true as const,
+      };
+    }
+
     await this.assertPhoneNotLocked(phone);
-    return this.startSession('login', phone);
+    const session = await this.startSession('login', phone);
+    return {
+      isActive: true as const,
+      ...session,
+    };
   }
 
   async resend(sessionId: string) {
@@ -293,8 +304,14 @@ export class AuthService {
 
   private async completeLogin(phone: string): Promise<User> {
     const user = await this.users.findByPhone(phone);
-    if (!user || !this.users.isActive(user)) {
+    if (!user) {
       throw new AppError(ErrorCode.PHONE_NOT_REGISTERED, HttpStatus.NOT_FOUND);
+    }
+    if (!this.users.isActive(user)) {
+      throw new AppError(ErrorCode.ACCOUNT_INACTIVE, HttpStatus.FORBIDDEN, {
+        isActive: false,
+        recoverable: true,
+      });
     }
     return this.users.markLogin(user);
   }
@@ -306,6 +323,7 @@ export class AuthService {
     });
     return {
       accessToken,
+      isActive: this.users.isActive(user),
       user: this.users.toPublic(user),
     };
   }

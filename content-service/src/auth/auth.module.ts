@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthUser } from './auth-user.entity.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard.js';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
       }),
     }),
   ],
-  providers: [JwtAuthGuard],
-  exports: [JwtAuthGuard, JwtModule, TypeOrmModule],
+  providers: [JwtAuthGuard, OptionalJwtAuthGuard],
+  exports: [JwtAuthGuard, OptionalJwtAuthGuard, JwtModule, TypeOrmModule],
 })
 export class AuthModule {}

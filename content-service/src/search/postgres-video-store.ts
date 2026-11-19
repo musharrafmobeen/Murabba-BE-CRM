@@ -7,7 +7,7 @@ import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import type { VideoDocument } from './video-document.js';
-import type { VideoStore } from './video-store.js';
+import type { StoreListOpts, VideoStore } from './video-store.js';
 
 @Injectable()
 export class PostgresVideoStore implements VideoStore {
@@ -31,19 +31,49 @@ export class PostgresVideoStore implements VideoStore {
     if (!ids.length) return [];
     const rows = await this.posts.find({
       where: { id: In(ids), status: 'PUBLISHED' },
+      relations: { media: true },
     });
     const byId = new Map(rows.map((p) => [p.id, p]));
     const ordered = ids.map((id) => byId.get(id)).filter(Boolean) as Post[];
     return Promise.all(ordered.map((p) => this.toDoc(p)));
   }
 
-  async listByCity(
-    cityId: string,
-    opts: { propertyType?: string; limit: number; offset: number },
-  ) {
+  async listByCity(cityId: string, opts: StoreListOpts) {
     return this.index.search({
       cityId,
       propertyType: opts.propertyType,
+      limit: opts.limit,
+      offset: opts.offset,
+    });
+  }
+
+  async listByAdvertiser(advertiserId: string, opts: StoreListOpts) {
+    const qb = this.posts
+      .createQueryBuilder('p')
+      .where('p.advertiserId = :advertiserId', { advertiserId })
+      .andWhere('p.status = :status', { status: 'PUBLISHED' })
+      .orderBy('p.publishedAt', 'DESC');
+    if (opts.propertyType) {
+      qb.andWhere('LOWER(p.propertyType) = :type', {
+        type: opts.propertyType.toLowerCase(),
+      });
+    }
+    const total = await qb.clone().getCount();
+    const rows = await qb
+      .take(opts.limit)
+      .skip(opts.offset)
+      .leftJoinAndSelect('p.media', 'media')
+      .getMany();
+    const items = await Promise.all(rows.map((p) => this.toDoc(p)));
+    return { items, total };
+  }
+
+  async listByPropertyType(
+    propertyType: string,
+    opts: { limit: number; offset: number },
+  ) {
+    return this.index.search({
+      propertyType,
       limit: opts.limit,
       offset: opts.offset,
     });
@@ -56,12 +86,18 @@ export class PostgresVideoStore implements VideoStore {
     const advertiser = await this.users.findOne({
       where: { id: post.advertiserId },
     });
+    const mediaRows = (post.media ?? []).sort(
+      (a, b) => a.sortOrder - b.sortOrder,
+    );
     let thumbnailUrl: string | null = null;
     if (post.coverMediaId) {
-      const cover = await this.media.findOne({
-        where: { id: post.coverMediaId },
-      });
+      const cover =
+        mediaRows.find((m) => m.id === post.coverMediaId) ??
+        (await this.media.findOne({ where: { id: post.coverMediaId } }));
       if (cover) thumbnailUrl = `/uploads/${cover.path}`;
+    }
+    if (!thumbnailUrl && mediaRows[0]) {
+      thumbnailUrl = `/uploads/${mediaRows[0].path}`;
     }
     return {
       videoId: post.id,
@@ -72,12 +108,19 @@ export class PostgresVideoStore implements VideoStore {
       district: post.district ?? post.street,
       propertyType: post.propertyType,
       title: post.description?.slice(0, 120) || post.propertyType || 'Property',
+      description: post.description ?? null,
       price: post.price == null ? null : Number(post.price),
       thumbnailUrl,
       advertiserId: post.advertiserId,
       advertiserUsername: advertiser?.username ?? '',
       status: 'PUBLISHED',
       publishedAt: (post.publishedAt ?? post.createdAt).toISOString(),
+      media: mediaRows.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        url: `/uploads/${m.path}`,
+        sortOrder: m.sortOrder,
+      })),
     };
   }
 }

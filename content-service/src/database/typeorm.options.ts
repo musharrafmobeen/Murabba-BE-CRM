@@ -9,9 +9,13 @@ import { HelpItem } from '../help/help-item.entity.js';
 import { HelpPage } from '../help/help-page.entity.js';
 import { AppLanguage } from '../language/app-language.entity.js';
 import { LanguagePage } from '../language/language-page.entity.js';
+import { CommentReaction } from '../comments/comment-reaction.entity.js';
+import { VideoComment } from '../comments/comment.entity.js';
 import { PostFile } from '../posts/post-file.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
+import { VideoLike } from '../likes/video-like.entity.js';
+import { VideoReport } from '../reports/video-report.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
 
 export function typeormOptions() {
@@ -40,6 +44,10 @@ export function typeormOptions() {
       Post,
       PostMedia,
       PostFile,
+      VideoComment,
+      CommentReaction,
+      VideoReport,
+      VideoLike,
     ],
     migrations: ['dist/database/migrations/*.js'],
     synchronize: false,

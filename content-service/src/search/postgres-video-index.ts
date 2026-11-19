@@ -87,6 +87,11 @@ export class PostgresVideoIndex implements VideoIndex {
       if (first) thumbnailUrl = `/uploads/${first.path}`;
     }
 
+    const mediaRows = await this.media.find({
+      where: { postId: post.id },
+      order: { sortOrder: 'ASC' },
+    });
+
     return {
       videoId: post.id,
       postId: post.id,
@@ -96,12 +101,19 @@ export class PostgresVideoIndex implements VideoIndex {
       district: post.district ?? post.street,
       propertyType: post.propertyType,
       title: post.description?.slice(0, 120) || post.propertyType || 'Property',
+      description: post.description ?? null,
       price: post.price == null ? null : Number(post.price),
       thumbnailUrl,
       advertiserId: post.advertiserId,
       advertiserUsername: advertiser?.username ?? '',
       status: 'PUBLISHED',
       publishedAt: (post.publishedAt ?? post.createdAt).toISOString(),
+      media: mediaRows.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        url: `/uploads/${m.path}`,
+        sortOrder: m.sortOrder,
+      })),
     };
   }
 }

@@ -12,7 +12,10 @@ import { typeormOptions } from './database/typeorm.options.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CitiesModule } from './cities/cities.module.js';
 import { HealthModule } from './health/health.module.js';
+import { CommentsModule } from './comments/comments.module.js';
+import { LikesModule } from './likes/likes.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SearchModule } from './search/search.module.js';
 
 @Module({
@@ -37,6 +40,9 @@ import { SearchModule } from './search/search.module.js';
     CitiesModule,
     SearchModule,
     PostsModule,
+    CommentsModule,
+    ReportsModule,
+    LikesModule,
   ],
 })
 export class AppModule {}

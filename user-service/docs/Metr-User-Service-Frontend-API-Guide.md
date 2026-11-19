@@ -46,6 +46,7 @@ Username is required, must be unique, and must match the rules in §3.1.
 
 1. User enters phone → `POST /auth/login`.
 2. Unknown phone → `PHONE_NOT_REGISTERED` → “This account is not previously registered” / go to Create Account.
+2b. Known phone always includes `isActive` boolean: `true` → continue OTP; `false` + `recoverable: true` → Recover Account (do **not** treat as “account doesn’t exist”).
 3. Known phone → same OTP screen as signup (same verify/resend APIs).
 4. Success → store token → home (“Logged in successfully”).
 
@@ -59,7 +60,7 @@ Confirm in UI, then `POST /auth/logout` with Bearer token. Discard the token loc
 
 ### 2.5 Delete account (App Store)
 
-`DELETE /auth/account` with Bearer token. User and OTP sessions are removed. Subsequent login with that phone is `PHONE_NOT_REGISTERED`.
+`DELETE /auth/account` with Bearer token. Soft-deletes the user (`INACTIVE`). Subsequent login with that phone returns `{ isActive: false, recoverable: true }` — route to Recover Account, not “doesn’t exist”.
 
 ---
 

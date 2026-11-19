@@ -1,3 +1,11 @@
+export type VideoMediaItem = {
+  id: string;
+  kind: 'IMAGE' | 'VIDEO';
+  url: string;
+  sortOrder: number;
+};
+
+/** Feed/detail listing document (videoId === postId for Metr). */
 export type VideoDocument = {
   videoId: string;
   postId: string;
@@ -7,10 +15,15 @@ export type VideoDocument = {
   district: string | null;
   propertyType: string | null;
   title: string;
+  description: string | null;
   price: number | null;
   thumbnailUrl: string | null;
   advertiserId: string;
   advertiserUsername: string;
   status: 'PUBLISHED' | 'INACTIVE';
   publishedAt: string;
+  media: VideoMediaItem[];
+  /** Denormalized engagement (synced to Scylla posts_by_id). */
+  likeCount?: number;
+  commentCount?: number;
 };

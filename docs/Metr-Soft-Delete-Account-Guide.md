@@ -22,7 +22,7 @@ Errors stay bilingual:
 | Delete type | Soft | Soft + unpublish ads |
 | Status | `ACTIVE` → `INACTIVE` | `ACTIVE` → `INACTIVE` |
 | Public label | Deleted User / `delete_user_{n}` | Deleted Advertiser |
-| Login after delete | Treated as not registered | Treated as not registered until recovery |
+| Login after delete | `isActive: false` + recoverable | `isActive: false` + recoverable until restore |
 | Follows | Removed | Removed (not auto-restored) |
 | Posts/ads | N/A (no ads) | All posts → `INACTIVE` (hidden) |
 | Recovery | Support + **admin** only | Recover Account ticket → Nafath + **new FAL** (REGA); ads stay inactive until republish |
@@ -116,7 +116,7 @@ curl http://localhost:3000/auth/me \
 
 ### Login after delete (normal)
 
-Must look like an unknown account — **not** “inactive, recover here”.
+Deactivated accounts are **not** treated as unknown. Login returns `isActive: false` so the app can open Recover Account.
 
 ```bash
 curl -X POST http://localhost:3000/auth/login \
@@ -124,19 +124,28 @@ curl -X POST http://localhost:3000/auth/login \
   -d "{\"phone\":\"+96651234567\"}"
 ```
 
-**404 (target)**
+**200 — inactive (target)**
 
 ```json
 {
-  "error": "PHONE_NOT_REGISTERED",
-  "message": {
-    "en": "This account is not previously registered.",
-    "ar": "هذا الحساب غير مسجّل مسبقاً."
-  }
+  "isActive": false,
+  "recoverable": true
 }
 ```
 
-Frontend may show: **“User no longer exists.”** / equivalent AR.
+**200 — active (for comparison)**
+
+```json
+{
+  "isActive": true,
+  "sessionId": "...",
+  "expiresAt": "...",
+  "resendAvailableAt": "...",
+  "attemptsRemaining": 5
+}
+```
+
+Frontend: branch on `isActive`. Do **not** show “User no longer exists.” Unknown phones still use `404 PHONE_NOT_REGISTERED`.
 
 ### Recovery (normal)
 
@@ -239,7 +248,7 @@ Same as normal until recovery completes:
 curl -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"phone\":\"+96651234567\"}"
-# → 404 PHONE_NOT_REGISTERED (or dedicated ACCOUNT_DELETED if product prefers)
+# → 200 { "isActive": false, "recoverable": true }
 ```
 
 ### Recovery (advertiser) — multi-step
@@ -370,7 +379,7 @@ or `"displayName": "Deleted Advertiser", "isAdvertiser": true` for marketers.
 | Action | Current (shipped) | Target (these tickets) |
 | --- | --- | --- |
 | `DELETE /auth/account` | Hard delete row | Soft `INACTIVE` + anonymize (+ unpublish if advertiser) |
-| Login deleted phone | `PHONE_NOT_REGISTERED` (row gone) | Same UX, row kept inactive |
+| Login deleted phone | `PHONE_NOT_REGISTERED` (row gone) | `200` + `isActive: false` + `recoverable: true` |
 | Posts | N/A | Advertiser posts unpublished |
 | Admin restore | None | Support/admin (+ FAL/Nafath for advertiser) |
 

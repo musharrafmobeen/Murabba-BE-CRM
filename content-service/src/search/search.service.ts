@@ -34,8 +34,9 @@ export class SearchService {
   ) {}
 
   /**
-   * Unified bar: username advertisers + city suggestions + property videos.
-   * City video matches use property cityId only (never advertiser residence).
+   * Unified bar: username advertisers + city suggestions + property listings.
+   * Exact city match → Scylla/Postgres by cityId (no OpenSearch).
+   * Free text → OpenSearch (or Postgres fallback) then hydrate.
    */
   async unified(q: string, limit?: string, offset?: string) {
     const term = q.trim();
@@ -59,12 +60,14 @@ export class SearchService {
     let videos: { items: VideoDocument[]; total: number };
 
     if (cityMatches.length === 1) {
-      videos = await this.videosForCity(cityMatches[0].id, undefined, l, o);
-    } else if (cityMatches.length > 1) {
-      // Partial match (e.g. "Riy") — return city suggestions; videos via text/ES
-      videos = await this.findVideos({ q: term, limit: l, offset: o });
+      // Known city → keyed Scylla/Postgres read (skip OpenSearch)
+      videos = await this.store.listByCity(cityMatches[0].id, {
+        limit: l,
+        offset: o,
+      });
     } else {
-      videos = await this.findVideos({ q: term, limit: l, offset: o });
+      // Random / partial text → OpenSearch then hydrate
+      videos = await this.textSearch({ q: term, limit: l, offset: o });
     }
 
     return {
@@ -81,6 +84,7 @@ export class SearchService {
     return this.cities.autocomplete(q, l);
   }
 
+  /** Keyed city feed → Scylla/Postgres directly (no OpenSearch). */
   async videosByCity(
     cityId: string,
     type?: string,
@@ -92,12 +96,11 @@ export class SearchService {
     }
     await this.cities.requireById(cityId);
     const { limit: l, offset: o } = page(limit, offset);
-    const result = await this.videosForCity(
-      cityId,
-      type?.trim() || undefined,
-      l,
-      o,
-    );
+    const result = await this.store.listByCity(cityId, {
+      propertyType: type?.trim() || undefined,
+      limit: l,
+      offset: o,
+    });
     return {
       items: result.items.map(presentVideo),
       total: result.total,
@@ -106,20 +109,68 @@ export class SearchService {
     };
   }
 
-  private async videosForCity(
-    cityId: string,
-    propertyType: string | undefined,
-    limit: number,
-    offset: number,
+  /** Keyed advertiser feed → Scylla/Postgres directly. */
+  async videosByAdvertiser(
+    advertiserId: string,
+    type?: string,
+    limit?: string,
+    offset?: string,
   ) {
-    return this.findVideos({ cityId, propertyType, limit, offset });
+    if (!advertiserId?.trim()) {
+      throw new AppError(ErrorCode.POST_FIELDS_REQUIRED, HttpStatus.BAD_REQUEST);
+    }
+    const { limit: l, offset: o } = page(limit, offset);
+    const result = await this.store.listByAdvertiser(advertiserId, {
+      propertyType: type?.trim() || undefined,
+      limit: l,
+      offset: o,
+    });
+    return {
+      items: result.items.map(presentVideo),
+      total: result.total,
+      limit: l,
+      offset: o,
+    };
   }
 
-  /** ES → hydrate from Scylla/Postgres; falls back to Postgres index. */
-  private async findVideos(query: {
-    cityId?: string;
+  /** Keyed property-type feed → Scylla/Postgres directly. */
+  async videosByPropertyType(
+    type: string,
+    limit?: string,
+    offset?: string,
+  ) {
+    if (!type?.trim()) {
+      throw new AppError(ErrorCode.POST_FIELDS_REQUIRED, HttpStatus.BAD_REQUEST);
+    }
+    const { limit: l, offset: o } = page(limit, offset);
+    const result = await this.store.listByPropertyType(type.trim(), {
+      limit: l,
+      offset: o,
+    });
+    return {
+      items: result.items.map(presentVideo),
+      total: result.total,
+      limit: l,
+      offset: o,
+    };
+  }
+
+  /** Single post by id → Scylla/Postgres directly. */
+  async videoById(id: string) {
+    if (!id?.trim()) {
+      throw new AppError(ErrorCode.POST_NOT_FOUND, HttpStatus.BAD_REQUEST);
+    }
+    const [doc] = await this.store.getByIds([id.trim()]);
+    if (!doc) {
+      throw new AppError(ErrorCode.POST_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+    return presentVideoDetail(doc);
+  }
+
+  /** Free-text / random search → OpenSearch IDs → hydrate from Scylla/Postgres. */
+  private async textSearch(query: {
+    q: string;
     propertyType?: string;
-    q?: string;
     limit: number;
     offset: number;
   }): Promise<{ items: VideoDocument[]; total: number }> {
@@ -130,16 +181,8 @@ export class SearchService {
         const docs = await this.store.getByIds(ids);
         return { items: orderByIds(docs, ids), total };
       } catch (err) {
-        this.logger.warn(`ES search failed, using Postgres: ${String(err)}`);
+        this.logger.warn(`OpenSearch failed, using Postgres: ${String(err)}`);
       }
-    }
-
-    if (query.cityId) {
-      return this.store.listByCity(query.cityId, {
-        propertyType: query.propertyType,
-        limit: query.limit,
-        offset: query.offset,
-      });
     }
 
     return this.postgresIndex.search({
@@ -174,6 +217,7 @@ export class SearchService {
 function presentVideo(v: VideoDocument) {
   return {
     videoId: v.videoId,
+    postId: v.postId,
     title: v.title,
     thumbnailUrl: v.thumbnailUrl,
     cityId: v.cityId,
@@ -182,6 +226,19 @@ function presentVideo(v: VideoDocument) {
     district: v.district,
     price: v.price,
     propertyType: v.propertyType,
+    advertiserId: v.advertiserId,
     advertiserUsername: v.advertiserUsername,
+    likeCount: v.likeCount ?? 0,
+    commentCount: v.commentCount ?? 0,
+  };
+}
+
+function presentVideoDetail(v: VideoDocument) {
+  return {
+    ...presentVideo(v),
+    description: v.description,
+    media: v.media,
+    publishedAt: v.publishedAt,
+    status: v.status,
   };
 }

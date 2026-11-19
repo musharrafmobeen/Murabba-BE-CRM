@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PostgresVideoStore } from './postgres-video-store.js';
 import { ScyllaVideoStore } from './scylla-video-store.js';
 import type { VideoDocument } from './video-document.js';
-import type { VideoStore } from './video-store.js';
+import type { StoreListOpts, VideoStore } from './video-store.js';
 
 @Injectable()
 export class CompositeVideoStore implements VideoStore {
@@ -33,10 +33,18 @@ export class CompositeVideoStore implements VideoStore {
     return this.active().getByIds(ids);
   }
 
-  listByCity(
-    cityId: string,
-    opts: { propertyType?: string; limit: number; offset: number },
-  ) {
+  listByCity(cityId: string, opts: StoreListOpts) {
     return this.active().listByCity(cityId, opts);
+  }
+
+  listByAdvertiser(advertiserId: string, opts: StoreListOpts) {
+    return this.active().listByAdvertiser(advertiserId, opts);
+  }
+
+  listByPropertyType(
+    propertyType: string,
+    opts: { limit: number; offset: number },
+  ) {
+    return this.active().listByPropertyType(propertyType, opts);
   }
 }

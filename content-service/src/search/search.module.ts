@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesModule } from '../cities/cities.module.js';
 import { City } from '../cities/city.entity.js';
+import { VideoComment } from '../comments/comment.entity.js';
+import { VideoLike } from '../likes/video-like.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { CompositeVideoIndex } from './composite-video-index.js';
@@ -10,6 +12,7 @@ import { CompositeVideoStore } from './composite-video-store.js';
 import { ElasticsearchVideoIndex } from './elasticsearch-video-index.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import { PostgresVideoStore } from './postgres-video-store.js';
+import { EngagementSyncService } from './engagement-sync.service.js';
 import { PublishSyncService } from './publish-sync.service.js';
 import { ScyllaVideoStore } from './scylla-video-store.js';
 import { SearchController } from './search.controller.js';
@@ -20,12 +23,20 @@ import { VIDEO_STORE } from './video-store.js';
 @Module({
   imports: [
     CitiesModule,
-    TypeOrmModule.forFeature([Post, PostMedia, City, AuthUser]),
+    TypeOrmModule.forFeature([
+      Post,
+      PostMedia,
+      City,
+      AuthUser,
+      VideoLike,
+      VideoComment,
+    ]),
   ],
   controllers: [SearchController],
   providers: [
     SearchService,
     PublishSyncService,
+    EngagementSyncService,
     PostgresVideoIndex,
     ElasticsearchVideoIndex,
     PostgresVideoStore,
@@ -35,6 +46,12 @@ import { VIDEO_STORE } from './video-store.js';
     { provide: VIDEO_INDEX, useExisting: CompositeVideoIndex },
     { provide: VIDEO_STORE, useExisting: CompositeVideoStore },
   ],
-  exports: [PublishSyncService, VIDEO_INDEX, VIDEO_STORE],
+  exports: [
+    PublishSyncService,
+    EngagementSyncService,
+    ScyllaVideoStore,
+    VIDEO_INDEX,
+    VIDEO_STORE,
+  ],
 })
 export class SearchModule {}

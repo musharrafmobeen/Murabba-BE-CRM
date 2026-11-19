@@ -150,5 +150,85 @@
   "CITY_NOT_FOUND": {
     "en": "City was not found.",
     "ar": "لم يتم العثور على المدينة."
+  },
+  "COMMENT_EMPTY": {
+    "en": "Comment must not be empty",
+    "ar": "يجب ألا يكون التعليق فارغًا"
+  },
+  "COMMENT_TOO_LONG": {
+    "en": "Comment must be 500 characters or fewer.",
+    "ar": "يجب ألا يتجاوز التعليق 500 حرف."
+  },
+  "COMMENT_NOT_FOUND": {
+    "en": "Comment was not found.",
+    "ar": "لم يتم العثور على التعليق."
+  },
+  "COMMENT_FORBIDDEN": {
+    "en": "You can only delete your own comments.",
+    "ar": "يمكنك حذف تعليقاتك فقط."
+  },
+  "COMMENT_PROFANITY": {
+    "en": "Comment contains inappropriate language.",
+    "ar": "يحتوي التعليق على لغة غير لائقة."
+  },
+  "COMMENT_REPLY_DEPTH": {
+    "en": "Replies are only allowed on top-level comments.",
+    "ar": "يُسمح بالردود على التعليقات الرئيسية فقط."
+  },
+  "COMMENT_RATE_LIMITED": {
+    "en": "Too many comments. Please try again later.",
+    "ar": "تعليقات كثيرة جداً. يرجى المحاولة لاحقاً."
+  },
+  "COMMENT_REACTION_INVALID": {
+    "en": "Invalid reaction type.",
+    "ar": "نوع التفاعل غير صالح."
+  },
+  "REPORT_CATEGORY_REQUIRED": {
+    "en": "Please select a category.",
+    "ar": "يرجى اختيار فئة."
+  },
+  "REPORT_OTHER_DETAILS_REQUIRED": {
+    "en": "Please provide details for ‘Other’.",
+    "ar": "يرجى تقديم تفاصيل لـ «أخرى»."
+  },
+  "REPORT_ALREADY_EXISTS": {
+    "en": "You have already reported this video.",
+    "ar": "لقد أبلغت عن هذا الفيديو مسبقاً."
+  },
+  "REPORT_RATE_LIMITED": {
+    "en": "Too many reports. Please try again later.",
+    "ar": "بلاغات كثيرة جداً. يرجى المحاولة لاحقاً."
+  },
+  "REPORT_MESSAGE_TOO_LONG": {
+    "en": "Report details must be 500 characters or fewer.",
+    "ar": "يجب ألا تتجاوز تفاصيل البلاغ 500 حرف."
+  },
+  "REPORT_THANKS": {
+    "en": "Thanks for helping keep our community safe",
+    "ar": "شكرًا لمساعدتك في الحفاظ على أمان مجتمعنا"
+  },
+  "REPORT_CATEGORY_SPAM_MISLEADING": {
+    "en": "Spam / Misleading",
+    "ar": "بريد عشوائي / مضلل"
+  },
+  "REPORT_CATEGORY_INAPPROPRIATE": {
+    "en": "Inappropriate Content",
+    "ar": "محتوى غير لائق"
+  },
+  "REPORT_CATEGORY_FRAUD_SCAM": {
+    "en": "Fraud / Scam",
+    "ar": "احتيال / خداع"
+  },
+  "REPORT_CATEGORY_OTHER": {
+    "en": "Other",
+    "ar": "أخرى"
+  },
+  "LIKE_RATE_LIMITED": {
+    "en": "Too many like actions. Please try again later.",
+    "ar": "عمليات إعجاب كثيرة جداً. يرجى المحاولة لاحقاً."
+  },
+  "LIKE_LOGIN_REQUIRED": {
+    "en": "Login required to like this video",
+    "ar": "يلزم تسجيل الدخول للإعجاب بهذا الفيديو"
   }
 }

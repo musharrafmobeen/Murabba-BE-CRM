@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesService } from '../cities/cities.service.js';
+import { VideoComment } from '../comments/comment.entity.js';
+import { VideoLike } from '../likes/video-like.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import type { Post } from '../posts/post.entity.js';
 import type { VideoDocument } from './video-document.js';
@@ -19,6 +21,10 @@ export class PublishSyncService {
     private readonly users: Repository<AuthUser>,
     @InjectRepository(PostMedia)
     private readonly media: Repository<PostMedia>,
+    @InjectRepository(VideoLike)
+    private readonly likes: Repository<VideoLike>,
+    @InjectRepository(VideoComment)
+    private readonly comments: Repository<VideoComment>,
   ) {}
 
   async syncPublished(post: Post): Promise<VideoDocument> {
@@ -41,19 +47,33 @@ export class PublishSyncService {
       where: { id: post.advertiserId },
     });
 
+    const mediaRows =
+      post.media?.length
+        ? [...post.media].sort((a, b) => a.sortOrder - b.sortOrder)
+        : await this.media.find({
+            where: { postId: post.id },
+            order: { sortOrder: 'ASC' },
+          });
+
     let thumbnailUrl: string | null = null;
     if (post.coverMediaId) {
-      const cover = await this.media.findOne({
-        where: { id: post.coverMediaId },
-      });
+      const cover = mediaRows.find((m) => m.id === post.coverMediaId);
       if (cover) thumbnailUrl = `/uploads/${cover.path}`;
     }
-    if (!thumbnailUrl) {
-      const first = (post.media ?? []).sort(
-        (a, b) => a.sortOrder - b.sortOrder,
-      )[0];
-      if (first) thumbnailUrl = `/uploads/${first.path}`;
+    if (!thumbnailUrl && mediaRows[0]) {
+      thumbnailUrl = `/uploads/${mediaRows[0].path}`;
     }
+
+    const [likeCount, commentCount] = await Promise.all([
+      this.likes.count({ where: { videoId: post.id } }),
+      this.comments.count({
+        where: {
+          videoId: post.id,
+          status: 'ACTIVE',
+          deletedAt: IsNull(),
+        },
+      }),
+    ]);
 
     return {
       videoId: post.id,
@@ -64,12 +84,21 @@ export class PublishSyncService {
       district: post.district ?? post.street,
       propertyType: post.propertyType,
       title: post.description?.slice(0, 120) || post.propertyType || 'Property',
+      description: post.description ?? null,
       price: post.price == null ? null : Number(post.price),
       thumbnailUrl,
       advertiserId: post.advertiserId,
       advertiserUsername: advertiser?.username ?? '',
       status: 'PUBLISHED',
       publishedAt: (post.publishedAt ?? new Date()).toISOString(),
+      media: mediaRows.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        url: `/uploads/${m.path}`,
+        sortOrder: m.sortOrder,
+      })),
+      likeCount,
+      commentCount,
     };
   }
 }

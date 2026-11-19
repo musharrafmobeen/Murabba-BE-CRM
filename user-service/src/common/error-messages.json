@@ -15,6 +15,10 @@
     "en": "This account is not previously registered.",
     "ar": "هذا الحساب غير مسجّل مسبقاً."
   },
+  "ACCOUNT_INACTIVE": {
+    "en": "This account has been deactivated. You can request recovery to restore it.",
+    "ar": "تم تعطيل هذا الحساب. يمكنك طلب الاستعادة لاسترجاعه."
+  },
   "PHONE_ALREADY_REGISTERED": {
     "en": "This account is already registered.",
     "ar": "هذا الحساب مسجّل بالفعل."

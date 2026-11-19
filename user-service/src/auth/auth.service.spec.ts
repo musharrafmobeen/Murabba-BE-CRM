@@ -220,23 +220,26 @@ describe('AuthService', () => {
       phone: PHONE,
       status: 'ACTIVE',
     });
+    users.isActive.mockReturnValue(true);
 
     const result = await service.login({ phone: PHONE });
-    expect(result.sessionId).toBe('session-1');
+    expect(result).toMatchObject({ isActive: true, sessionId: 'session-1' });
     expect(sender.send).toHaveBeenCalled();
   });
 
-  it('rejects login for a soft-deleted phone', async () => {
+  it('returns isActive false for a soft-deleted phone (recoverable)', async () => {
     users.findByPhone.mockResolvedValue({
       id: 'u1',
       phone: PHONE,
       status: 'INACTIVE',
     });
+    users.isActive.mockReturnValue(false);
 
-    await expect(service.login({ phone: PHONE })).rejects.toMatchObject({
-      response: { error: ErrorCode.PHONE_NOT_REGISTERED },
-      status: HttpStatus.NOT_FOUND,
+    await expect(service.login({ phone: PHONE })).resolves.toEqual({
+      isActive: false,
+      recoverable: true,
     });
+    expect(sender.send).not.toHaveBeenCalled();
   });
 
   it('verifies a login OTP and returns a token', async () => {
@@ -249,10 +252,12 @@ describe('AuthService', () => {
       tokenVersion: 0,
       status: 'ACTIVE',
     });
+    users.isActive.mockReturnValue(true);
     users.markLogin.mockImplementation(async (user) => user);
 
     const result = await service.verify('session-1', '123456');
     expect(result.accessToken).toBe('token');
+    expect(result.isActive).toBe(true);
     expect(row.consumedAt).toBeInstanceOf(Date);
   });
 
@@ -265,11 +270,14 @@ describe('AuthService', () => {
       username: 'Murabaa-1837',
       phone: PHONE,
       tokenVersion: 0,
+      status: 'ACTIVE',
     });
+    users.isActive.mockReturnValue(true);
 
     const result = await service.verify('session-1', '123456');
     expect(users.create).toHaveBeenCalledWith('Murabaa-1837', PHONE);
     expect(result.user.username).toBe('Murabaa-1837');
+    expect(result.isActive).toBe(true);
   });
 
   it('rejects an incorrect code and tracks remaining attempts', async () => {
