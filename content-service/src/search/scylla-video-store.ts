@@ -90,13 +90,26 @@ export class ScyllaVideoStore
     const advertiserId = types.Uuid.fromString(doc.advertiserId);
     const propertyType = (doc.propertyType ?? '').toLowerCase() || 'unknown';
 
+    const tagSlugs = (doc.tags ?? []).map((t) => t.toLowerCase()).filter(Boolean);
+
+    const prevRes = await this.client.execute(
+      `SELECT tags, published_at FROM posts_by_id WHERE post_id = ?`,
+      [postId],
+      { prepare: true },
+    );
+    const prevRow = prevRes.first();
+    const prevTags = normalizeTagSet(prevRow?.tags);
+    const prevPublishedAt = prevRow?.published_at
+      ? new Date(prevRow.published_at)
+      : publishedAt;
+
     await this.client.execute(
       `INSERT INTO posts_by_id (
         post_id, city_id, city_name_en, city_name_ar, district,
         property_type, title, description, price, thumbnail_url,
         advertiser_id, advertiser_username, status, published_at,
-        like_count, comment_count
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        like_count, comment_count, view_count, tags
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         postId,
         cityId,
@@ -114,6 +127,8 @@ export class ScyllaVideoStore
         publishedAt,
         doc.likeCount ?? 0,
         doc.commentCount ?? 0,
+        doc.viewCount ?? 0,
+        tagSlugs.length ? Array.from(new Set(tagSlugs)) : null,
       ],
       { prepare: true },
     );
@@ -172,13 +187,20 @@ export class ScyllaVideoStore
     );
 
     await this.replaceMedia(doc.postId, doc.media ?? []);
+    await this.replaceTags(
+      doc.postId,
+      publishedAt,
+      tagSlugs,
+      prevTags,
+      prevPublishedAt,
+    );
   }
 
   async remove(videoId: string): Promise<void> {
     if (!this.client) return;
     const postUuid = types.Uuid.fromString(videoId);
     const result = await this.client.execute(
-      `SELECT city_id, advertiser_id, property_type, published_at FROM posts_by_id WHERE post_id = ?`,
+      `SELECT city_id, advertiser_id, property_type, published_at, tags FROM posts_by_id WHERE post_id = ?`,
       [postUuid],
       { prepare: true },
     );
@@ -195,6 +217,15 @@ export class ScyllaVideoStore
     ], { prepare: true });
 
     if (!existing) return;
+
+    const oldTags = normalizeTagSet(existing.tags);
+    for (const tag of oldTags) {
+      await this.client.execute(
+        `DELETE FROM posts_by_tag WHERE tag = ? AND published_at = ? AND post_id = ?`,
+        [tag, existing.published_at, postUuid],
+        { prepare: true },
+      );
+    }
 
     await this.client.execute(
       `DELETE FROM posts_by_city WHERE city_id = ? AND published_at = ? AND post_id = ?`,
@@ -303,6 +334,31 @@ export class ScyllaVideoStore
           item.kind,
           item.url,
         ],
+        { prepare: true },
+      );
+    }
+  }
+
+  private async replaceTags(
+    postId: string,
+    publishedAt: Date,
+    tags: string[],
+    prevTags: string[],
+    prevPublishedAt: Date,
+  ) {
+    if (!this.client) return;
+    const postUuid = types.Uuid.fromString(postId);
+    for (const tag of prevTags) {
+      await this.client.execute(
+        `DELETE FROM posts_by_tag WHERE tag = ? AND published_at = ? AND post_id = ?`,
+        [tag, prevPublishedAt, postUuid],
+        { prepare: true },
+      );
+    }
+    for (const tag of tags) {
+      await this.client.execute(
+        `INSERT INTO posts_by_tag (tag, published_at, post_id) VALUES (?, ?, ?)`,
+        [tag, publishedAt, postUuid],
         { prepare: true },
       );
     }
@@ -432,6 +488,17 @@ export class ScyllaVideoStore
     await this.safeAlter(
       `ALTER TABLE posts_by_id ADD comment_count int`,
     );
+    await this.safeAlter(`ALTER TABLE posts_by_id ADD view_count int`);
+    await this.safeAlter(`ALTER TABLE posts_by_id ADD tags set<text>`);
+
+    await this.client.execute(`
+      CREATE TABLE IF NOT EXISTS posts_by_tag (
+        tag text,
+        published_at timestamp,
+        post_id uuid,
+        PRIMARY KEY (tag, published_at, post_id)
+      ) WITH CLUSTERING ORDER BY (published_at DESC, post_id ASC)
+    `);
 
     await this.client.execute(`
       CREATE TABLE IF NOT EXISTS likes_by_video (
@@ -686,6 +753,13 @@ export class ScyllaVideoStore
   }
 }
 
+function normalizeTagSet(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.map(String);
+  if (raw instanceof Set) return [...raw].map(String);
+  return [];
+}
+
 function mapPostRow(row: types.Row, media: VideoMediaItem[]): VideoDocument {
   return {
     videoId: String(row.post_id),
@@ -706,5 +780,7 @@ function mapPostRow(row: types.Row, media: VideoMediaItem[]): VideoDocument {
     media,
     likeCount: Number(row.like_count ?? 0),
     commentCount: Number(row.comment_count ?? 0),
+    viewCount: Number(row.view_count ?? 0),
+    tags: normalizeTagSet(row.tags),
   };
 }

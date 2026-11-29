@@ -1,12 +1,14 @@
 # Metr Application — Current Features & API Reference
 
 **Audience:** frontend, QA, stakeholders  
-**Date:** 19 November 2026  
+**Date:** 30 November 2026  
 **Services:** `user-service` (`:3000`) · `content-service` (`:3001`)  
 **Routes inventory (old + new):** `docs/Metr-API-Routes.json`  
 **Postman:** `postman/Metr-API.postman_collection.json`
 
-This document describes **everything currently implemented** on the local backends: auth, soft-delete, follows, advertiser posts, search, comments, likes, reports, CMS, and contact/recovery — with curls and response shapes.
+This document describes **everything currently implemented** on the local backends: auth, soft-delete, account management (change mobile), follows, advertiser posts, tags, timeline, Rent/Buy filters, search, comments, likes, reports (incl. My Reports), CMS, and contact/recovery — with curls and response shapes.
+
+**Local verification (30 Nov 2026):** user-service **52** unit tests · content-service **88** unit tests · all smoke scripts green (`auth-isactive`, `account-management`, `comments-reports`, `tags-search`, `filter-purpose`, `extensive`, `full-local`).
 
 ---
 
@@ -50,18 +52,23 @@ Show `message.en` or `message.ar` from the device language. Map UI to `error`, n
 ### Changed
 
 - `POST /auth/login` → returns `isActive` / `recoverable`
-- `POST /auth/otp/verify` → returns `isActive`
-- `DELETE /auth/account` → soft-delete (`INACTIVE`), not hard delete
+- `POST /auth/otp/verify` → JWT for signup/login; `{ ok, phoneChanged, user }` for change-mobile
+- `DELETE /auth/account` → soft-delete (`INACTIVE`) + bilingual success message
+- `GET /search/videos` → purpose `RENT|BUY` required when filtering by type/city/price
 
 ### New feature groups
 
 1. Admin restore user  
 2. Advertiser posts draft → publish  
-3. Search / listing feed (+ `likeCount`, `commentCount`)  
+3. Search / listing feed (+ `likeCount`, `commentCount`, tags, purpose)  
 4. Video comments (1-level replies + reactions)  
 5. Video likes / liked tab  
-6. Report video + admin queue  
+6. Report video + **My Reports** + admin queue  
 7. Admin deactivate advertiser posts  
+8. **Search by Tags** (suggest + ANY/ALL)  
+9. **TikTok-style Timeline** (public / following)  
+10. **Filter Rent/Buy** (+ property type, city, price)  
+11. **Settings → Account Management** (change mobile OTP + delete warning catalog)
 
 Full machine-readable list: **`docs/Metr-API-Routes.json`**.
 
@@ -226,18 +233,31 @@ curl -X DELETE http://localhost:3000/auth/account \
 **200**
 
 ```json
-{ "ok": true, "status": "INACTIVE", "role": "USER" }
+{
+  "ok": true,
+  "status": "INACTIVE",
+  "role": "USER",
+  "unpublishedPosts": false,
+  "message": { "en": "Account deleted successfully", "ar": "تم حذف الحساب بنجاح" }
+}
 ```
 
 Advertiser example:
 
 ```json
-{ "ok": true, "status": "INACTIVE", "role": "ADVERTISER", "unpublishedPosts": true }
+{
+  "ok": true,
+  "status": "INACTIVE",
+  "role": "ADVERTISER",
+  "unpublishedPosts": true,
+  "message": { "en": "Account deleted successfully", "ar": "تم حذف الحساب بنجاح" }
+}
 ```
 
 **Side effects**
 
 - `status = INACTIVE`; JWT invalidated  
+- Profile anonymized (`delete_user_*` / `delete_advertiser_*`)  
 - Follows cleared  
 - Advertiser published posts → `INACTIVE` (hidden from search) via content-service admin deactivate  
 
@@ -249,6 +269,79 @@ curl -X POST http://localhost:3000/admin/users/USER_ID/restore \
   -H "Content-Type: application/json" \
   -d "{}"
 ```
+
+---
+
+## 5b. Settings — Account Management (new · sp5)
+
+Logged-in only. Password change is out of scope (OTP login only).
+
+### Catalog (options + delete confirmation copy)
+
+```bash
+curl http://localhost:3000/auth/account \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+```
+
+**200** (abridged)
+
+```json
+{
+  "phone": "+9665…",
+  "role": "USER",
+  "options": [
+    { "key": "changeMobile", "label": { "en": "Change Mobile Number", "ar": "تغيير رقم الجوال" } },
+    { "key": "deleteAccount", "label": { "en": "Delete Account", "ar": "حذف الحساب" } }
+  ],
+  "deleteWarning": {
+    "title": { "en": "Delete Account", "ar": "حذف الحساب" },
+    "body": {
+      "en": "Are you sure you want to delete your account? This action cannot be undone.",
+      "ar": "هل أنت متأكد أنك تريد حذف حسابك؟ لا يمكن التراجع عن هذا الإجراء."
+    },
+    "retentionNotice": { "en": "…", "ar": "…" },
+    "confirmLabel": { "en": "Yes, Delete", "ar": "نعم، احذف" },
+    "cancelLabel": { "en": "Cancel", "ar": "إلغاء" }
+  }
+}
+```
+
+FE must show `deleteWarning` before calling `DELETE /auth/account`.
+
+### Change mobile number (OTP)
+
+```bash
+# 1) Start OTP to the NEW number
+curl -X POST http://localhost:3000/auth/account/phone \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"phone\":\"+966598765432\"}"
+
+# 2) Verify (same OTP verify endpoint; purpose=change_phone)
+curl -X POST http://localhost:3000/auth/otp/verify \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"SESSION_ID\",\"code\":\"123456\"}"
+```
+
+**200 (change phone)**
+
+```json
+{
+  "ok": true,
+  "phoneChanged": true,
+  "user": { "id": "uuid", "phone": "+966598765432", "status": "ACTIVE" }
+}
+```
+
+| Error | When |
+| --- | --- |
+| `PHONE_UNCHANGED` | New number equals current |
+| `PHONE_ALREADY_REGISTERED` | Number taken (incl. soft-deleted) |
+| `OTP_INVALID` / `OTP_EXPIRED` | Bad/expired code |
+| `ACCOUNT_INACTIVE` | User deactivated mid-flow |
+
+Resend uses existing `POST /auth/otp/resend`. JWT stays valid after a successful phone change.
+
 
 Optional body: `{ "username": "new_name" }`.  
 Ads stay inactive until republished. Recovery **contact ticket does not auto-restore**.
@@ -352,9 +445,10 @@ curl -X DELETE http://localhost:3001/posts/POST_ID/files/FILE_ID \
 
 Routing:
 
-1. **Keyed** (`cityId` / `advertiserId` / `type`) → store (Scylla → Postgres)  
-2. **Free text** → OpenSearch → hydrate store → Postgres fallback  
-3. Unified `/search?q=` also returns users + cities  
+1. **Filter / tags / purpose** → Postgres (purpose maps to `post.adType`; OpenSearch until reindex)  
+2. **Advertiser keyed** (`advertiserId` only) → store (Scylla → Postgres)  
+3. **Free text** → OpenSearch → hydrate store → Postgres fallback  
+4. Unified `/search?q=` also returns users + cities  
 
 ### Unified
 
@@ -382,12 +476,19 @@ curl "http://localhost:3001/search?q=garden"
 curl "http://localhost:3001/search/cities?q=Riy"
 ```
 
-### Keyed videos
+### Videos (purpose required with type/city/price)
 
 ```bash
-curl "http://localhost:3001/search/videos?cityId=CITY_UUID&type=villa&limit=20"
+curl "http://localhost:3001/search/videos?purpose=BUY&cityId=CITY_UUID&type=villa&minPrice=1000000&maxPrice=2000000&limit=20"
+curl "http://localhost:3001/search/videos?purpose=RENT&type=apartment"
 curl "http://localhost:3001/search/videos?advertiserId=USER_UUID"
 ```
+
+| Error | When |
+| --- | --- |
+| `FILTER_PURPOSE_REQUIRED` | type/city/price without `purpose` |
+| `FILTER_PURPOSE_INVALID` | not `RENT`/`BUY` |
+| `FILTER_PRICE_INVALID` | bad range / negative |
 
 ### Detail
 
@@ -412,12 +513,88 @@ curl http://localhost:3001/search/videos/VIDEO_OR_POST_ID
   "advertiserId": "uuid",
   "advertiserUsername": "user-1234",
   "likeCount": 12,
-  "commentCount": 3
+  "commentCount": 3,
+  "tags": [],
+  "purpose": "BUY"
 }
 ```
 
 Detail also includes `description`, `media[]`, `publishedAt`, `status`.  
 Inactive listings → **404** `POST_NOT_FOUND`.
+
+---
+
+## 8b. Search by Tags (new · sp3)
+
+```bash
+# Tag suggest
+curl "http://localhost:3001/search/tags?q=vil"
+
+# Set tags on draft (max 10)
+curl -X PATCH http://localhost:3001/posts/POST_ID/tags \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"tags\":[\"Villa\",\"Garden\",\"Pool\"]}"
+
+# Search ANY / ALL
+curl "http://localhost:3001/search/videos?tags=villa,garden&tagMode=ANY&sort=newest"
+curl "http://localhost:3001/search/videos?purpose=BUY&tags=villa&tagMode=ALL&cityId=CITY_UUID&minPrice=1000000&maxPrice=2000000"
+```
+
+Response includes `tags` chips, `tagMode`, `sort`. Combining tags with city/price requires `purpose`.
+
+---
+
+## 8c. Timeline — TikTok feed (new · sp2)
+
+```bash
+# Filter modal catalog (guest OK)
+curl http://localhost:3001/timeline/filters
+
+# Public tab (guest OK)
+curl "http://localhost:3001/timeline?tab=public&limit=10&offset=0"
+curl "http://localhost:3001/timeline/public"
+
+# Following tab (JWT)
+curl "http://localhost:3001/timeline?tab=following" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+curl "http://localhost:3001/timeline/following" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
+# With Rent/Buy filters
+curl "http://localhost:3001/timeline?purpose=RENT&type=apartment&cityId=CITY_UUID&minPrice=1000&maxPrice=5000"
+```
+
+**Page shape:** `items[]`, `hasMore`, `nextOffset`, `preloadAt` (7), `pageSizeHint` (10), `filters` echo for chips, bilingual `empty` when no results.
+
+| Error | When |
+| --- | --- |
+| `TIMELINE_TAB_INVALID` | bad tab |
+| `TIMELINE_LOGIN_REQUIRED` | following without JWT |
+| `FILTER_PURPOSE_REQUIRED` | optional filters without purpose |
+
+Filter persistence is **client-side** until cleared.
+
+---
+
+## 8d. Filter Rent / Buy (new · sp2)
+
+Purpose maps to stored `adType`:
+
+| Purpose | `adType` values |
+| --- | --- |
+| `RENT` | `rent`, `for_rent`, `for-rent` |
+| `BUY` | `sale`, `buy`, `sell`, `for_sale`, `for-sale` |
+
+Optional: `type` (`apartment|villa|studio|land|commercial`), `cityId`, `minPrice`, `maxPrice`.
+
+```bash
+curl http://localhost:3001/timeline/filters
+curl "http://localhost:3001/timeline?purpose=BUY&type=villa"
+curl "http://localhost:3001/search/videos?purpose=RENT&type=apartment&cityId=CITY_UUID"
+```
+
+Empty results → localized empty (`No listings found for your criteria` / Arabic).
 
 ---
 
@@ -524,7 +701,7 @@ curl "http://localhost:3001/videos/liked?limit=20&offset=0" \
 
 ---
 
-## 11. Report video (new)
+## 11. Report video + My Reports (new · sp3)
 
 ```bash
 curl http://localhost:3001/videos/report-categories
@@ -540,12 +717,17 @@ curl -X POST http://localhost:3001/videos/VIDEO_ID/reports \
   -H "Content-Type: application/json" \
   -d "{\"category\":\"OTHER\",\"message\":\"Misleading price\"}"
 
+# My Reports (Settings) — JWT
+curl "http://localhost:3001/videos/reports/me?limit=20&offset=0" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+
 # Admin queue
 curl "http://localhost:3001/admin/video-reports?limit=50&offset=0" \
   -H "x-admin-key: metr-dev-admin-key"
 ```
 
-**Categories:** `SPAM_MISLEADING` · `INAPPROPRIATE` · `FRAUD_SCAM` · `OTHER`
+**Categories:** `SPAM_MISLEADING` · `INAPPROPRIATE` · `FRAUD_SCAM` · `OTHER`  
+**My Reports status:** `PENDING` | `RESOLVED` (and related admin states).
 
 | Error | When |
 | --- | --- |
@@ -630,23 +812,25 @@ curl http://localhost:3001/admin/about -H "x-admin-key: metr-dev-admin-key"
 | Script | Covers |
 | --- | --- |
 | `user-service/scripts/auth-isactive-smoke.ps1` | Soft-delete login UX |
+| `user-service/scripts/account-management-smoke.ps1` | Change mobile + delete warning |
 | `content-service/scripts/comments-reports-smoke.ps1` | Comments + reports |
+| `content-service/scripts/tags-search-smoke.ps1` | Tags suggest / ANY / ALL |
+| `content-service/scripts/filter-purpose-smoke.ps1` | Rent/Buy timeline + search filters |
 | `content-service/scripts/extensive-smoke.ps1` | Publish + search routing |
-| `content-service/scripts/full-local-smoke.ps1` | End-to-end all new features |
+| `content-service/scripts/full-local-smoke.ps1` | End-to-end core features |
 
-Unit tests: `user-service` 46 · `content-service` 73 (as of 19 Nov 2026 local run).
+Unit tests (30 Nov 2026): `user-service` **52** · `content-service` **88** — all smoke scripts **PASS**.
 
-**Note:** With empty Scylla `CONTACT_POINTS`, engagement sync no-ops; Postgres is still correct for API responses.
+**Note:** With empty Scylla `CONTACT_POINTS`, engagement sync no-ops; Postgres is still correct for API responses. OpenSearch DNS failure falls back to Postgres text index.
 
 ---
 
 ## 16. Not implemented (do not call)
 
-- Public upgrade-to-advertiser API  
-- Automated restore from recovery ticket  
-- Following **posts** feed  
-- Change-mobile / CAPTCHA  
-- Tags search (ticket discussed, not built)
+- Public upgrade-to-advertiser API (`isAdvertiser` is DB/admin for now)  
+- Automated restore from recovery ticket (admin restore only)  
+- Following **posts** feed (Following **timeline** tab exists)  
+- Change-mobile **CAPTCHA** (OTP change-mobile is live)
 
 ---
 
@@ -655,12 +839,12 @@ Unit tests: `user-service` 46 · `content-service` 73 (as of 19 Nov 2026 local r
 | File | Purpose |
 | --- | --- |
 | `docs/Metr-API-Routes.json` | Machine-readable old/new/changed routes |
-| `docs/Metr-Application-Features.pdf` | This guide (printable) |
+| `docs/Metr-Application-Features.md` / `.html` / `.pdf` | This guide |
 | `docs/Metr-Frontend-API-Guide.md` | Earlier frontend contract (Sep 2026) |
 | `docs/Metr-Soft-Delete-Account-Guide.md` | Soft-delete deep dive |
 | `docs/Metr-Recent-Changes.md` | Oct 2026 delta note |
-| `postman/Metr-API.postman_collection.json` | Postman collection |
+| `postman/Metr-API.postman_collection.json` | Postman collection (all routes) |
 
 ---
 
-*End of Metr Application Features — 19 November 2026*
+*End of Metr Application Features — 30 November 2026*

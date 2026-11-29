@@ -26,6 +26,7 @@ export type ReportStatus = 'OPEN' | 'REVIEWED' | 'DISMISSED';
 @Unique('UQ_video_reports_video_reporter', ['videoId', 'reporterId'])
 @Index('IDX_video_reports_video', ['videoId'])
 @Index('IDX_video_reports_status_created', ['status', 'createdAt'])
+@Index('IDX_video_reports_reporter_created', ['reporterId', 'createdAt'])
 export class VideoReport {
   @PrimaryGeneratedColumn('uuid')
   id: string;

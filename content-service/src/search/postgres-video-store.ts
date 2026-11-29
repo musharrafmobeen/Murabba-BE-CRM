@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth-user.entity.js';
 import { City } from '../cities/city.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
+import { TagsService } from '../tags/tags.service.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import type { VideoDocument } from './video-document.js';
 import type { StoreListOpts, VideoStore } from './video-store.js';
@@ -13,6 +14,7 @@ import type { StoreListOpts, VideoStore } from './video-store.js';
 export class PostgresVideoStore implements VideoStore {
   constructor(
     private readonly index: PostgresVideoIndex,
+    private readonly tags: TagsService,
     @InjectRepository(Post)
     private readonly posts: Repository<Post>,
     @InjectRepository(PostMedia)
@@ -99,6 +101,7 @@ export class PostgresVideoStore implements VideoStore {
     if (!thumbnailUrl && mediaRows[0]) {
       thumbnailUrl = `/uploads/${mediaRows[0].path}`;
     }
+    const tagSlugs = await this.tags.slugsForPost(post.id);
     return {
       videoId: post.id,
       postId: post.id,
@@ -121,6 +124,8 @@ export class PostgresVideoStore implements VideoStore {
         url: `/uploads/${m.path}`,
         sortOrder: m.sortOrder,
       })),
+      viewCount: post.viewCount ?? 0,
+      tags: tagSlugs,
     };
   }
 }

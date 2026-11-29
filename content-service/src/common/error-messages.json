@@ -223,6 +223,85 @@
     "en": "Other",
     "ar": "أخرى"
   },
+  "REPORT_STATUS_PENDING": {
+    "en": "Pending",
+    "ar": "قيد المراجعة"
+  },
+  "REPORT_STATUS_RESOLVED": {
+    "en": "Resolved",
+    "ar": "تم الحل"
+  },
+  "REPORT_VIDEO_UNAVAILABLE": {
+    "en": "This video is no longer available.",
+    "ar": "هذا الفيديو لم يعد متاحًا."
+  },
+  "REPORTS_EMPTY": {
+    "en": "You haven’t reported any videos yet",
+    "ar": "لم تُبلغ عن أي فيديوهات بعد"
+  },
+  "TIMELINE_TAB_INVALID": {
+    "en": "tab must be public or following",
+    "ar": "يجب أن تكون علامة التبويب public أو following"
+  },
+  "TIMELINE_LOGIN_REQUIRED": {
+    "en": "Log in to see posts from people you follow",
+    "ar": "سجّل الدخول لعرض منشورات من تتابعهم"
+  },
+  "TIMELINE_EMPTY": {
+    "en": "No more videos available",
+    "ar": "لا توجد المزيد من الفيديوهات"
+  },
+  "TIMELINE_FOLLOWING_EMPTY": {
+    "en": "You’re not following any advertisers yet",
+    "ar": "أنت لا تتابع أي معلنين بعد"
+  },
+  "TIMELINE_FILTER_EMPTY": {
+    "en": "No listings found for your criteria",
+    "ar": "لم يتم العثور على نتائج تطابق معايير التصفية"
+  },
+  "FILTER_PURPOSE_REQUIRED": {
+    "en": "Please select Rent or Buy first",
+    "ar": "يرجى اختيار إيجار أو شراء أولاً"
+  },
+  "FILTER_PURPOSE_INVALID": {
+    "en": "purpose must be RENT or BUY",
+    "ar": "يجب أن يكون الغرض RENT أو BUY"
+  },
+  "FILTER_PRICE_INVALID": {
+    "en": "Price filter must be a valid non-negative number",
+    "ar": "يجب أن يكون فلتر السعر رقماً صالحاً غير سالب"
+  },
+  "FILTER_PURPOSE_RENT": {
+    "en": "Rent",
+    "ar": "إيجار"
+  },
+  "FILTER_PURPOSE_BUY": {
+    "en": "Buy",
+    "ar": "شراء"
+  },
+  "FILTER_TYPE_APARTMENT": {
+    "en": "Apartment",
+    "ar": "شقة"
+  },
+  "FILTER_TYPE_VILLA": {
+    "en": "Villa",
+    "ar": "فيلا"
+  },
+  "FILTER_TYPE_STUDIO": {
+    "en": "Studio",
+    "ar": "استوديو"
+  },
+  "FILTER_TYPE_LAND": {
+    "en": "Land",
+    "ar": "أرض"
+  },
+  "FILTER_TYPE_COMMERCIAL": {
+    "en": "Commercial",
+    "ar": "تجاري"
+  },
+
+
+
   "LIKE_RATE_LIMITED": {
     "en": "Too many like actions. Please try again later.",
     "ar": "عمليات إعجاب كثيرة جداً. يرجى المحاولة لاحقاً."
@@ -230,5 +309,21 @@
   "LIKE_LOGIN_REQUIRED": {
     "en": "Login required to like this video",
     "ar": "يلزم تسجيل الدخول للإعجاب بهذا الفيديو"
+  },
+  "TAG_INVALID": {
+    "en": "Tag must be 2–40 letters or numbers",
+    "ar": "يجب أن تكون الوسم من 2 إلى 40 حرفاً أو رقماً"
+  },
+  "TAG_TOO_MANY": {
+    "en": "You can add up to 10 tags",
+    "ar": "يمكنك إضافة حتى 10 وسوم"
+  },
+  "TAG_MODE_INVALID": {
+    "en": "tagMode must be ANY or ALL",
+    "ar": "يجب أن يكون وضع الوسم ANY أو ALL"
+  },
+  "SEARCH_SORT_INVALID": {
+    "en": "sort must be newest, liked, or viewed",
+    "ar": "يجب أن يكون الترتيب newest أو liked أو viewed"
   }
 }

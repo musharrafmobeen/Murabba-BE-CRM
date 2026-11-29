@@ -131,7 +131,7 @@ try {
 
 Write-Host '======== KEYED LOOKUPS (store/Scylla-or-Postgres, no OpenSearch text) ========'
 try {
-  $byCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?cityId=$cityId&type=villa" -UseBasicParsing)
+  $byCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?purpose=BUY&cityId=$cityId&type=villa" -UseBasicParsing)
   $hit = @($byCity.items) | Where-Object { $_.videoId -eq $postId -or $_.postId -eq $postId } | Select-Object -First 1
   Assert-Ok 'GET videos?cityId' ($byCity.total -ge 1 -and $hit) ("total=$($byCity.total)")
   if ($hit) {
@@ -148,7 +148,7 @@ try {
 } catch { Assert-Ok 'GET videos?advertiserId' $false $_.Exception.Message }
 
 try {
-  $byType = Read-Json (Invoke-WebRequest 'http://localhost:3001/search/videos?type=villa' -UseBasicParsing)
+  $byType = Read-Json (Invoke-WebRequest 'http://localhost:3001/search/videos?purpose=BUY&type=villa' -UseBasicParsing)
   Assert-Ok 'GET videos?type' ($byType.total -ge 1) ("total=$($byType.total)")
 } catch { Assert-Ok 'GET videos?type' $false $_.Exception.Message }
 
@@ -215,7 +215,7 @@ try {
 }
 
 try {
-  $goneCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?cityId=$cityId&type=villa" -UseBasicParsing)
+  $goneCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?purpose=BUY&cityId=$cityId&type=villa" -UseBasicParsing)
   $still = @($goneCity.items) | Where-Object { $_.videoId -eq $postId }
   Assert-Ok 'INACTIVE hidden from city feed' (@($still).Count -eq 0) ("total=$($goneCity.total)")
 } catch { Assert-Ok 'INACTIVE hidden from city feed' $false $_.Exception.Message }

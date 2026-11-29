@@ -1,9 +1,10 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { In, MoreThan, QueryFailedError, Repository } from 'typeorm';
 import type { AuthUser } from '../auth/auth-user.entity.js';
 import { AppError, ErrorCode, getCopy, type CopyKey } from '../common/errors.js';
 import { addMs } from '../common/utils.js';
+import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { EngagementSyncService } from '../search/engagement-sync.service.js';
 import {
@@ -16,6 +17,7 @@ import {
   REPORT_CATEGORIES,
   VideoReport,
   type ReportCategory,
+  type ReportStatus,
 } from './video-report.entity.js';
 
 const CATEGORY_LABEL: Record<ReportCategory, CopyKey> = {
@@ -24,6 +26,9 @@ const CATEGORY_LABEL: Record<ReportCategory, CopyKey> = {
   FRAUD_SCAM: 'REPORT_CATEGORY_FRAUD_SCAM',
   OTHER: 'REPORT_CATEGORY_OTHER',
 };
+
+/** MVP user-facing statuses (ticket: Pending / Resolved). */
+export type MyReportStatus = 'PENDING' | 'RESOLVED';
 
 export type ReportMeta = {
   ip?: string | null;
@@ -39,6 +44,8 @@ export class ReportsService {
     private readonly reports: Repository<VideoReport>,
     @InjectRepository(Post)
     private readonly posts: Repository<Post>,
+    @InjectRepository(PostMedia)
+    private readonly media: Repository<PostMedia>,
     private readonly engagement: EngagementSyncService,
   ) {}
 
@@ -112,6 +119,7 @@ export class ReportsService {
         id: saved.id,
         videoId: saved.videoId,
         category: saved.category,
+        status: toMyStatus(saved.status),
         createdAt: saved.createdAt.toISOString(),
         message: getCopy('REPORT_THANKS'),
       };
@@ -121,6 +129,109 @@ export class ReportsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Settings → My Reports.
+   * Only the reporter's own rows; no moderator notes.
+   */
+  async listMine(
+    user: AuthUser,
+    opts: { limit?: string; offset?: string } = {},
+  ) {
+    const limit = clampInt(opts.limit, 20, 1, 50);
+    const offset = clampInt(opts.offset, 0, 0, 10_000);
+
+    const [rows, total] = await this.reports.findAndCount({
+      where: { reporterId: user.id },
+      order: { createdAt: 'DESC' },
+      take: limit,
+      skip: offset,
+    });
+
+    if (!rows.length) {
+      return {
+        items: [],
+        total: 0,
+        limit,
+        offset,
+        empty: getCopy('REPORTS_EMPTY'),
+      };
+    }
+
+    const videoIds = [...new Set(rows.map((r) => r.videoId))];
+    const posts = await this.posts.find({ where: { id: In(videoIds) } });
+    const postById = new Map(posts.map((p) => [p.id, p]));
+
+    const coverIds = posts
+      .map((p) => p.coverMediaId)
+      .filter((id): id is string => Boolean(id));
+    const covers = coverIds.length
+      ? await this.media.find({ where: { id: In(coverIds) } })
+      : [];
+    const coverById = new Map(covers.map((m) => [m.id, m]));
+
+    const firstMedia = await this.media.find({
+      where: { postId: In(videoIds) },
+      order: { sortOrder: 'ASC' },
+    });
+    const firstByPost = new Map<string, PostMedia>();
+    for (const m of firstMedia) {
+      if (!firstByPost.has(m.postId)) firstByPost.set(m.postId, m);
+    }
+
+    const items = rows.map((r) => {
+      const status = toMyStatus(r.status);
+      const post = postById.get(r.videoId);
+      const available = post?.status === 'PUBLISHED';
+
+      let thumbnailUrl: string | null = null;
+      let title: string | null = null;
+      let descriptionSnippet: string | null = null;
+
+      if (post) {
+        title =
+          post.description?.slice(0, 120) ||
+          post.propertyType ||
+          'Property';
+        descriptionSnippet = post.description
+          ? post.description.slice(0, 160)
+          : null;
+        if (post.coverMediaId && coverById.get(post.coverMediaId)) {
+          thumbnailUrl = `/uploads/${coverById.get(post.coverMediaId)!.path}`;
+        } else if (firstByPost.get(post.id)) {
+          thumbnailUrl = `/uploads/${firstByPost.get(post.id)!.path}`;
+        }
+      }
+
+      return {
+        id: r.id,
+        videoId: r.videoId,
+        category: r.category,
+        categoryLabel: getCopy(CATEGORY_LABEL[r.category]),
+        status,
+        statusLabel: getCopy(
+          status === 'PENDING'
+            ? 'REPORT_STATUS_PENDING'
+            : 'REPORT_STATUS_RESOLVED',
+        ),
+        reportedAt: r.createdAt.toISOString(),
+        videoAvailable: available,
+        video: available
+          ? {
+              videoId: r.videoId,
+              title,
+              descriptionSnippet,
+              thumbnailUrl,
+            }
+          : null,
+        unavailableMessage: available
+          ? null
+          : getCopy('REPORT_VIDEO_UNAVAILABLE'),
+      };
+    });
+
+    return { items, total, limit, offset };
   }
 
   /** Moderation queue: open reports, newest first. */
@@ -173,6 +284,11 @@ export class ReportsService {
       );
     }
   }
+}
+
+/** Internal OPEN → Pending; REVIEWED/DISMISSED → Resolved (MVP). */
+function toMyStatus(status: ReportStatus): MyReportStatus {
+  return status === 'OPEN' ? 'PENDING' : 'RESOLVED';
 }
 
 function sanitizeMessage(raw?: string): string {

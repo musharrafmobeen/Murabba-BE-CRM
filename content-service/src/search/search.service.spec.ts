@@ -65,8 +65,18 @@ describe('SearchService', () => {
     findAndCount: vi.fn(async () => [[], 0]),
   };
 
+  const tags = {
+    suggest: vi.fn(async () => []),
+    normalizeSlug: (s: string) =>
+      s
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '-'),
+  };
+
   const service = new SearchService(
     cities as never,
+    tags as never,
     elastic as never,
     postgresIndex as never,
     store as never,

@@ -62,6 +62,12 @@ export class UsersService {
     await this.users.save(user);
   }
 
+  /** Update E.164 phone after OTP verification (change-mobile flow). */
+  async updatePhone(user: User, phone: string): Promise<User> {
+    user.phone = phone;
+    return this.users.save(user);
+  }
+
   async updateProfile(user: User, dto: UpdateProfileDto): Promise<User> {
     if (dto.displayName !== undefined) {
       user.displayName = this.optionalText(

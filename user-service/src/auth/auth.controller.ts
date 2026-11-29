@@ -15,7 +15,13 @@ import { PHOTO_MAX_BYTES } from '../common/constants.js';
 import { UpdateProfileDto } from '../users/profile.dto.js';
 import type { User } from '../users/user.entity.js';
 import { AuthService } from './auth.service.js';
-import { LoginDto, SignupDto, VerifyOtpDto, SessionDto } from './auth.dto.js';
+import {
+  LoginDto,
+  PhoneDto,
+  SignupDto,
+  VerifyOtpDto,
+  SessionDto,
+} from './auth.dto.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
@@ -74,6 +80,20 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   logout(@CurrentUser() user: User) {
     return this.auth.logout(user);
+  }
+
+  /** Settings → Account Management (options + delete confirmation copy). */
+  @Get('account')
+  @UseGuards(JwtAuthGuard)
+  accountManagement(@CurrentUser() user: User) {
+    return this.auth.accountManagement(user);
+  }
+
+  /** Change mobile: send OTP to the new number. */
+  @Post('account/phone')
+  @UseGuards(JwtAuthGuard)
+  startChangePhone(@CurrentUser() user: User, @Body() dto: PhoneDto) {
+    return this.auth.startChangePhone(user, dto.phone);
   }
 
   @Delete('account')

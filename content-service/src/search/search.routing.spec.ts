@@ -78,6 +78,23 @@ describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
     findAndCount: vi.fn(async () => [[], 0]),
   };
 
+  const tags = {
+    suggest: vi.fn(async () => [
+      {
+        id: 't1',
+        slug: 'villa',
+        nameEn: 'Villa',
+        nameAr: 'فيلا',
+        usageCount: 1,
+      },
+    ]),
+    normalizeSlug: (s: string) =>
+      s
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '-'),
+  };
+
   let service: SearchService;
 
   beforeEach(() => {
@@ -87,6 +104,7 @@ describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
     cities.autocomplete.mockResolvedValue([]);
     service = new SearchService(
       cities as never,
+      tags as never,
       elastic as never,
       postgresIndex as never,
       store as never,
@@ -185,5 +203,43 @@ describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
     await expect(service.videoById('missing')).rejects.toMatchObject({
       response: { error: ErrorCode.POST_NOT_FOUND },
     });
+  });
+
+  it('tag filter uses OpenSearch then hydrates; returns chips + tagMode', async () => {
+    elastic.searchIds.mockResolvedValueOnce({ ids: ['p1'], total: 1 });
+    const result = await service.videosFiltered({
+      tags: ['villa', 'garden'],
+      tagMode: 'ANY',
+      sort: 'newest',
+      limit: '10',
+      offset: '0',
+    });
+    expect(elastic.searchIds).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: ['villa', 'garden'],
+        tagMode: 'ANY',
+        sort: 'newest',
+      }),
+    );
+    expect(store.getByIds).toHaveBeenCalledWith(['p1']);
+    expect(result.tagMode).toBe('ANY');
+    expect(result.sort).toBe('newest');
+    expect(result.tags.length).toBe(2);
+  });
+
+  it('tag ALL mode + liked sort passed to index', async () => {
+    elastic.enabled.mockReturnValue(false);
+    await service.videosFiltered({
+      tags: ['villa', 'pool'],
+      tagMode: 'ALL',
+      sort: 'liked',
+    });
+    expect(postgresIndex.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: ['villa', 'pool'],
+        tagMode: 'ALL',
+        sort: 'liked',
+      }),
+    );
   });
 });

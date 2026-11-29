@@ -7,6 +7,8 @@ import { VideoComment } from '../comments/comment.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
+import { PostTag } from '../tags/post-tag.entity.js';
+import { TagsModule } from '../tags/tags.module.js';
 import { CompositeVideoIndex } from './composite-video-index.js';
 import { CompositeVideoStore } from './composite-video-store.js';
 import { ElasticsearchVideoIndex } from './elasticsearch-video-index.js';
@@ -23,6 +25,7 @@ import { VIDEO_STORE } from './video-store.js';
 @Module({
   imports: [
     CitiesModule,
+    TagsModule,
     TypeOrmModule.forFeature([
       Post,
       PostMedia,
@@ -30,6 +33,7 @@ import { VIDEO_STORE } from './video-store.js';
       AuthUser,
       VideoLike,
       VideoComment,
+      PostTag,
     ]),
   ],
   controllers: [SearchController],

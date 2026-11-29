@@ -45,11 +45,13 @@ describe('AuthService', () => {
     delete: vi.fn(),
   };
   const users = {
+    findById: vi.fn(),
     findByPhone: vi.fn(),
     findByUsername: vi.fn(),
     create: vi.fn(),
     markLogin: vi.fn(),
     bumpTokenVersion: vi.fn(),
+    updatePhone: vi.fn(),
     softDelete: vi.fn(),
     isActive: vi.fn((user) => Boolean(user && user.status !== 'INACTIVE')),
     toPublic: vi.fn((user) => ({
@@ -411,11 +413,12 @@ describe('AuthService', () => {
       role: 'USER',
       unpublishedPosts: false,
     });
-    await expect(service.deleteAccount(user as never)).resolves.toEqual({
+    await expect(service.deleteAccount(user as never)).resolves.toMatchObject({
       ok: true,
       status: 'INACTIVE',
       role: 'USER',
       unpublishedPosts: false,
+      message: { en: expect.any(String), ar: expect.any(String) },
     });
     expect(sessions.delete).toHaveBeenCalledWith({ phone: PHONE });
     expect(follows.removeAllForUser).toHaveBeenCalledWith('u1');
@@ -440,7 +443,123 @@ describe('AuthService', () => {
     await expect(service.deleteAccount(user as never)).resolves.toMatchObject({
       role: 'ADVERTISER',
       unpublishedPosts: true,
+      message: expect.objectContaining({ en: 'Account deleted successfully' }),
     });
     expect(contentPosts.deactivateAdvertiserPosts).toHaveBeenCalledWith('adv1');
+  });
+
+  it('accountManagement returns change-mobile + delete warning copy', () => {
+    const catalog = service.accountManagement({
+      id: 'u1',
+      phone: PHONE,
+      isAdvertiser: false,
+    } as never);
+    expect(catalog.options.map((o) => o.key)).toEqual([
+      'changeMobile',
+      'deleteAccount',
+    ]);
+    expect(catalog.deleteWarning.confirmLabel.en).toMatch(/delete/i);
+    expect(catalog.deleteWarning.body.ar).toBeTruthy();
+  });
+
+  it('rejects change-phone when number is unchanged', async () => {
+    const user = {
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      isAdvertiser: false,
+    };
+    users.isActive.mockReturnValue(true);
+    await expect(
+      service.startChangePhone(user as never, PHONE),
+    ).rejects.toMatchObject({
+      response: { error: ErrorCode.PHONE_UNCHANGED },
+    });
+  });
+
+  it('rejects change-phone when new number is taken', async () => {
+    const user = {
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      isAdvertiser: false,
+    };
+    users.isActive.mockReturnValue(true);
+    users.findByPhone.mockResolvedValue({ id: 'other', phone: '+96659999999' });
+    await expect(
+      service.startChangePhone(user as never, '+96659999999'),
+    ).rejects.toMatchObject({
+      response: { error: ErrorCode.PHONE_ALREADY_REGISTERED },
+    });
+  });
+
+  it('starts change-phone OTP to the new number', async () => {
+    const user = {
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      isAdvertiser: false,
+    };
+    users.isActive.mockReturnValue(true);
+    users.findByPhone.mockResolvedValue(null);
+    const result = await service.startChangePhone(user as never, '+96659876543');
+    expect(sender.send).toHaveBeenCalledWith(
+      '+96659876543',
+      expect.stringMatching(/^\d{6}$/),
+    );
+    expect(sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        purpose: 'change_phone',
+        phone: '+96659876543',
+        username: 'u1',
+      }),
+    );
+    expect(result.sessionId).toBe('session-1');
+  });
+
+  it('verifies change-phone OTP and updates phone', async () => {
+    const user = {
+      id: 'u1',
+      phone: PHONE,
+      status: 'ACTIVE',
+      username: 'alice',
+      isAdvertiser: false,
+    };
+    sessions.findOne.mockResolvedValue(
+      session({
+        purpose: 'change_phone',
+        phone: '+96659876543',
+        username: 'u1',
+      }),
+    );
+    users.findById.mockResolvedValue(user);
+    users.isActive.mockReturnValue(true);
+    users.findByPhone.mockResolvedValue(null);
+    users.updatePhone.mockImplementation(async (u, phone) => ({
+      ...u,
+      phone,
+    }));
+
+    const result = await service.verify('session-1', '123456');
+    expect(result).toMatchObject({
+      ok: true,
+      phoneChanged: true,
+      user: { phone: '+96659876543' },
+    });
+    expect(users.updatePhone).toHaveBeenCalledWith(user, '+96659876543');
+    expect(sessions.delete).toHaveBeenCalledWith({ phone: PHONE });
+  });
+
+  it('fails change-phone verify on wrong OTP', async () => {
+    sessions.findOne.mockResolvedValue(
+      session({
+        purpose: 'change_phone',
+        phone: '+96659876543',
+        username: 'u1',
+      }),
+    );
+    await expect(service.verify('session-1', '000000')).rejects.toMatchObject({
+      response: { error: ErrorCode.OTP_INVALID },
+    });
   });
 });

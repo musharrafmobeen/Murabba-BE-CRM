@@ -17,6 +17,7 @@ import { LikesModule } from './likes/likes.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { SearchModule } from './search/search.module.js';
+import { TimelineModule } from './timeline/timeline.module.js';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { SearchModule } from './search/search.module.js';
     CommentsModule,
     ReportsModule,
     LikesModule,
+    TimelineModule,
   ],
 })
 export class AppModule {}

@@ -125,7 +125,7 @@ try {
   Assert-Ok 'search empty' ($empty.totalVideos -eq 0)
 } catch { Assert-Ok 'search empty' $false $_.Exception.Message }
 try {
-  $byCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?cityId=$cityId&type=villa" -UseBasicParsing)
+  $byCity = Read-Json (Invoke-WebRequest "http://localhost:3001/search/videos?purpose=BUY&cityId=$cityId&type=villa" -UseBasicParsing)
   $hit = @($byCity.items) | Where-Object { $_.videoId -eq $videoId } | Select-Object -First 1
   Assert-Ok 'keyed city feed' ([bool]$hit) ("total=$($byCity.total)")
   Assert-Ok 'feed has likeCount field' ($null -ne $hit.likeCount)

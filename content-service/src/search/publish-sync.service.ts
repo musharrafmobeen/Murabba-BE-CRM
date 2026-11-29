@@ -7,6 +7,7 @@ import { VideoComment } from '../comments/comment.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import type { Post } from '../posts/post.entity.js';
+import { TagsService } from '../tags/tags.service.js';
 import type { VideoDocument } from './video-document.js';
 import { VIDEO_INDEX, type VideoIndex } from './video-index.js';
 import { VIDEO_STORE, type VideoStore } from './video-store.js';
@@ -17,6 +18,7 @@ export class PublishSyncService {
     @Inject(VIDEO_INDEX) private readonly index: VideoIndex,
     @Inject(VIDEO_STORE) private readonly store: VideoStore,
     private readonly cities: CitiesService,
+    private readonly tags: TagsService,
     @InjectRepository(AuthUser)
     private readonly users: Repository<AuthUser>,
     @InjectRepository(PostMedia)
@@ -64,7 +66,7 @@ export class PublishSyncService {
       thumbnailUrl = `/uploads/${mediaRows[0].path}`;
     }
 
-    const [likeCount, commentCount] = await Promise.all([
+    const [likeCount, commentCount, tagSlugs] = await Promise.all([
       this.likes.count({ where: { videoId: post.id } }),
       this.comments.count({
         where: {
@@ -73,6 +75,7 @@ export class PublishSyncService {
           deletedAt: IsNull(),
         },
       }),
+      this.tags.slugsForPost(post.id),
     ]);
 
     return {
@@ -99,6 +102,8 @@ export class PublishSyncService {
       })),
       likeCount,
       commentCount,
+      viewCount: post.viewCount ?? 0,
+      tags: tagSlugs,
     };
   }
 }

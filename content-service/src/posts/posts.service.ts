@@ -5,6 +5,7 @@ import type { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesService } from '../cities/cities.service.js';
 import { AppError, ErrorCode } from '../common/errors.js';
 import { PublishSyncService } from '../search/publish-sync.service.js';
+import { TagsService } from '../tags/tags.service.js';
 import { PostFile } from './post-file.entity.js';
 import { PostMedia, type MediaKind } from './post-media.entity.js';
 import {
@@ -35,6 +36,7 @@ export class PostsService {
     private readonly store: LocalMediaStore,
     private readonly cities: CitiesService,
     private readonly publishSync: PublishSyncService,
+    private readonly tags: TagsService,
   ) {}
 
   async create(user: AuthUser) {
@@ -52,7 +54,9 @@ export class PostsService {
       order: { createdAt: 'DESC' },
       relations: { media: true, files: true },
     });
-    return rows.map((p) => this.toPublic(p, p.media ?? [], p.files ?? []));
+    return Promise.all(
+      rows.map((p) => this.toPublic(p, p.media ?? [], p.files ?? [])),
+    );
   }
 
   async get(user: AuthUser, id: string) {
@@ -110,6 +114,12 @@ export class PostsService {
     }
 
     await this.posts.save(post);
+    return this.get(user, id);
+  }
+
+  async setTags(user: AuthUser, id: string, rawTags: string[]) {
+    await this.loadOwnedDraft(user, id);
+    await this.tags.setPostTags(id, rawTags);
     return this.get(user, id);
   }
 
@@ -296,7 +306,8 @@ export class PostsService {
     return post;
   }
 
-  private toPublic(post: Post, media: PostMedia[], files: PostFile[]) {
+  private async toPublic(post: Post, media: PostMedia[], files: PostFile[]) {
+    const tags = await this.tags.listForPost(post.id);
     return {
       id: post.id,
       status: post.status,
@@ -325,6 +336,8 @@ export class PostsService {
       description: post.description,
       coverMediaId: post.coverMediaId,
       publishedAt: post.publishedAt,
+      viewCount: post.viewCount ?? 0,
+      tags,
       media: media.map((m) => ({
         id: m.id,
         kind: m.kind,

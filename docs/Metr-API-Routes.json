@@ -1,6 +1,6 @@
 {
   "title": "Metr API Routes — Old & New",
-  "generatedAt": "2026-11-19",
+  "generatedAt": "2026-11-30",
   "audience": ["frontend", "QA", "backend"],
   "bases": {
     "user-service": {
@@ -95,11 +95,12 @@
           "method": "POST",
           "path": "/auth/otp/verify",
           "auth": "none",
-          "summary": "Verify OTP and issue JWT.",
+          "summary": "Verify OTP. Signup/login → JWT. change_phone (from POST /auth/account/phone) → { ok, phoneChanged, user } without new JWT.",
           "body": { "sessionId": "uuid", "code": "6 digits" },
           "response": {
-            "accessToken": "jwt",
+            "accessToken": "jwt (signup/login only)",
             "isActive": true,
+            "phoneChanged": "true when change_phone",
             "user": {
               "id": "uuid",
               "username": "string",
@@ -164,19 +165,56 @@
           "summary": "Invalidate JWT (tokenVersion bump)."
         },
         {
+          "status": "new",
+          "feature": "Settings / Account Management",
+          "method": "GET",
+          "path": "/auth/account",
+          "auth": "bearer",
+          "summary": "Account Management catalog: Change Mobile + Delete Account options, EN/AR delete warning + retention notice. FE shows confirm before DELETE.",
+          "response": {
+            "phone": "E.164",
+            "role": "USER|ADVERTISER",
+            "options": ["changeMobile", "deleteAccount"],
+            "deleteWarning": {
+              "title": "en/ar",
+              "body": "en/ar",
+              "retentionNotice": "en/ar",
+              "confirmLabel": "Yes, Delete",
+              "cancelLabel": "Cancel"
+            }
+          }
+        },
+        {
+          "status": "new",
+          "feature": "Settings / Change Mobile",
+          "method": "POST",
+          "path": "/auth/account/phone",
+          "auth": "bearer",
+          "summary": "Start change-mobile OTP to a new E.164 number. Verify via POST /auth/otp/verify (purpose change_phone).",
+          "body": { "phone": "+9665…" },
+          "response": {
+            "sessionId": "uuid",
+            "expiresAt": "iso",
+            "resendAvailableAt": "iso",
+            "attemptsRemaining": 5
+          },
+          "errors": ["PHONE_UNCHANGED", "PHONE_ALREADY_REGISTERED", "OTP_LOCKED", "ACCOUNT_INACTIVE"]
+        },
+        {
           "status": "changed",
           "feature": "Auth / Soft-delete",
           "method": "DELETE",
           "path": "/auth/account",
           "auth": "bearer",
-          "summary": "Soft-delete account: ACTIVE → INACTIVE. Clears follows. Advertisers also unpublish posts.",
+          "summary": "Soft-delete after FE confirmation: ACTIVE → INACTIVE, login blocked, profile anonymized, follows cleared. Advertisers unpublish posts.",
           "response": {
             "ok": true,
             "status": "INACTIVE",
             "role": "USER|ADVERTISER",
-            "unpublishedPosts": "boolean (advertisers)"
+            "unpublishedPosts": "boolean (advertisers)",
+            "message": { "en": "Account deleted successfully", "ar": "تم حذف الحساب بنجاح" }
           },
-          "changeNotes": "Was hard-delete in older docs; now soft-delete with INACTIVE status."
+          "changeNotes": "Was hard-delete in older docs; now soft-delete with INACTIVE status + success message."
         },
         {
           "status": "new",
@@ -480,7 +518,62 @@
         },
         {
           "status": "new",
-          "feature": "Search",
+          "feature": "Timeline / Filters",
+          "method": "GET",
+          "path": "/timeline/filters",
+          "auth": "none",
+          "summary": "Filter modal catalog: purpose RENT|BUY + property types (EN/AR). Purpose required when applying optional filters."
+        },
+        {
+          "status": "new",
+          "feature": "Timeline",
+          "method": "GET",
+          "path": "/timeline",
+          "auth": "optional-bearer",
+          "query": {
+            "tab": "public|following default public",
+            "limit": "default 10 max 20",
+            "offset": "default 0",
+            "purpose": "RENT|BUY mandatory with optional filters",
+            "type": "apartment|villa|studio|land|commercial",
+            "cityId": "optional",
+            "minPrice": "optional",
+            "maxPrice": "optional",
+            "q": "optional recent search soft filter",
+            "exclude": "comma watched videoIds to skip",
+            "showAll": "true to re-include watched"
+          },
+          "summary": "TikTok-style feed + Rent/Buy filters (maps to post.adType). Response includes filters echo for chips. Persistence is client-side.",
+          "errors": ["TIMELINE_TAB_INVALID", "TIMELINE_LOGIN_REQUIRED", "FILTER_PURPOSE_REQUIRED", "FILTER_PURPOSE_INVALID", "FILTER_PRICE_INVALID"]
+        },
+        {
+          "status": "new",
+          "feature": "Timeline",
+          "method": "GET",
+          "path": "/timeline/public",
+          "auth": "optional-bearer",
+          "summary": "Alias for Public tab (guest OK). Same filter query params."
+        },
+        {
+          "status": "new",
+          "feature": "Timeline",
+          "method": "GET",
+          "path": "/timeline/following",
+          "auth": "optional-bearer",
+          "summary": "Following tab; requires JWT. Supports same Rent/Buy filters."
+        },
+        {
+          "status": "new",
+          "feature": "Search / Tags",
+          "method": "GET",
+          "path": "/search/tags",
+          "auth": "none",
+          "query": { "q": "string typeahead", "limit": "optional" },
+          "summary": "Tag suggestions (EN/AR/slug). Seeded catalog + advertiser-created tags."
+        },
+        {
+          "status": "changed",
+          "feature": "Search / Tags",
           "method": "GET",
           "path": "/search/videos",
           "auth": "none",
@@ -488,11 +581,28 @@
             "cityId": "uuid keyed",
             "advertiserId": "uuid keyed",
             "type": "property type keyed",
+            "purpose": "RENT|BUY required with optional type/city/price",
+            "tags": "comma-separated slugs",
+            "tagMode": "ANY|ALL default ANY",
+            "minPrice": "optional number",
+            "maxPrice": "optional number",
+            "sort": "newest|liked|viewed default newest",
             "limit": "optional",
             "offset": "optional"
           },
-          "summary": "Keyed video/listing feed (store first: Scylla → Postgres). Requires at least one key.",
-          "responseNotes": "items include likeCount, commentCount."
+          "summary": "Keyed feed OR tag/purpose/price/sort filter search. Purpose maps to post.adType. Tags combine with city/type/price.",
+          "responseNotes": "items include likeCount, commentCount, viewCount, tags[], purpose. Filter echo for chips.",
+          "errors": ["FILTER_PURPOSE_REQUIRED", "FILTER_PURPOSE_INVALID", "FILTER_PRICE_INVALID"]
+        },
+        {
+          "status": "new",
+          "feature": "Posts / Tags",
+          "method": "PATCH",
+          "path": "/posts/:id/tags",
+          "auth": "bearer",
+          "summary": "Replace tags on a draft post (max 10). Body: { tags: string[] }.",
+          "body": { "tags": ["villa", "garden"] },
+          "errors": ["TAG_INVALID", "TAG_TOO_MANY", "POST_NOT_DRAFT", "POST_ADVERTISER_ONLY"]
         },
         {
           "status": "new",
@@ -601,11 +711,21 @@
         },
         {
           "status": "new",
+          "feature": "Reports / My Reports",
+          "method": "GET",
+          "path": "/videos/reports/me",
+          "auth": "bearer",
+          "query": { "limit": "1-50 default 20", "offset": "default 0" },
+          "summary": "Settings → My Reports. Own reports only with category, date, MVP status PENDING|RESOLVED, video snippet or unavailable message. No edit/delete.",
+          "responseNotes": "empty copy when total=0. videoAvailable false → video null + unavailableMessage. Internal OPEN→PENDING; REVIEWED/DISMISSED→RESOLVED."
+        },
+        {
+          "status": "new",
           "feature": "Reports",
           "method": "POST",
           "path": "/videos/:videoId/reports",
           "auth": "bearer",
-          "summary": "Report a video (one open report per user/video). OTHER requires message.",
+          "summary": "Report a video (one report per user/video). OTHER requires message. No edit/delete after submit.",
           "body": {
             "category": "SPAM_MISLEADING|INAPPROPRIATE|FRAUD_SCAM|OTHER",
             "message": "required for OTHER"
@@ -957,6 +1077,10 @@
       "routes": ["POST /auth/login", "POST /auth/otp/verify", "DELETE /auth/account", "POST /admin/users/:id/restore", "POST /admin/posts/advertisers/:advertiserId/deactivate"]
     },
     {
+      "name": "Settings Account Management",
+      "routes": ["GET /auth/account", "POST /auth/account/phone", "POST /auth/otp/verify", "DELETE /auth/account"]
+    },
+    {
       "name": "Advertiser posts pipeline",
       "routes": ["POST /posts", "GET /posts/me", "GET /posts/:id", "PATCH /posts/:id", "POST /posts/:id/license/validate", "POST /posts/:id/media", "DELETE /posts/:id/media/:mediaId", "POST /posts/:id/files", "DELETE /posts/:id/files/:fileId", "POST /posts/:id/publish"]
     },
@@ -981,8 +1105,7 @@
     "Upgrade-to-advertiser public API (isAdvertiser is DB/admin for now)",
     "Automated account restore from recovery ticket (admin restore only)",
     "Following posts feed",
-    "Change-mobile / CAPTCHA",
-    "Tags search ticket (discussed, not built)"
+    "Change-mobile CAPTCHA (OTP change-mobile is live; CAPTCHA not built)"
   ],
   "relatedDocs": [
     "docs/Metr-API-Routes.json",

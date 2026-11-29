@@ -4,9 +4,12 @@ import { ILike, Repository } from 'typeorm';
 import { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesService } from '../cities/cities.service.js';
 import { AppError, ErrorCode } from '../common/errors.js';
+import { TagsService } from '../tags/tags.service.js';
+import { requirePurposeIfFiltering } from '../timeline/timeline.filters.js';
 import { ElasticsearchVideoIndex } from './elasticsearch-video-index.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import type { VideoDocument } from './video-document.js';
+import type { TagMode, VideoSearchQuery, VideoSort } from './video-index.js';
 import { VIDEO_STORE, type VideoStore } from './video-store.js';
 
 function page(limit?: string, offset?: string) {
@@ -20,12 +23,32 @@ function orderByIds(docs: VideoDocument[], ids: string[]) {
   return ids.map((id) => map.get(id)).filter(Boolean) as VideoDocument[];
 }
 
+function parseSort(raw?: string): VideoSort {
+  const s = (raw ?? 'newest').trim().toLowerCase();
+  if (s === 'newest' || s === 'liked' || s === 'viewed') return s;
+  throw new AppError(ErrorCode.SEARCH_SORT_INVALID, HttpStatus.BAD_REQUEST);
+}
+
+function parseTagMode(raw?: string): TagMode {
+  const m = (raw ?? 'ANY').trim().toUpperCase();
+  if (m === 'ANY' || m === 'ALL') return m;
+  throw new AppError(ErrorCode.TAG_MODE_INVALID, HttpStatus.BAD_REQUEST);
+}
+
+function parsePrice(raw?: string): number | undefined {
+  if (raw == null || !String(raw).trim()) return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return n;
+}
+
 @Injectable()
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
 
   constructor(
     private readonly cities: CitiesService,
+    private readonly tags: TagsService,
     private readonly elastic: ElasticsearchVideoIndex,
     private readonly postgresIndex: PostgresVideoIndex,
     @Inject(VIDEO_STORE) private readonly store: VideoStore,
@@ -60,13 +83,11 @@ export class SearchService {
     let videos: { items: VideoDocument[]; total: number };
 
     if (cityMatches.length === 1) {
-      // Known city → keyed Scylla/Postgres read (skip OpenSearch)
       videos = await this.store.listByCity(cityMatches[0].id, {
         limit: l,
         offset: o,
       });
     } else {
-      // Random / partial text → OpenSearch then hydrate
       videos = await this.textSearch({ q: term, limit: l, offset: o });
     }
 
@@ -82,6 +103,12 @@ export class SearchService {
   async citiesAutocomplete(q: string, limit?: string) {
     const { limit: l } = page(limit, '0');
     return this.cities.autocomplete(q, l);
+  }
+
+  async tagsSuggest(q: string, limit?: string) {
+    const { limit: l } = page(limit, '0');
+    const items = await this.tags.suggest(q, l);
+    return { items, total: items.length };
   }
 
   /** Keyed city feed → Scylla/Postgres directly (no OpenSearch). */
@@ -155,6 +182,86 @@ export class SearchService {
     };
   }
 
+  /**
+   * Tag / price / sort search. Combines with city + property type when present.
+   * OpenSearch first → hydrate Scylla/Postgres; Postgres fallback.
+   */
+  async videosFiltered(input: {
+    tags?: string[];
+    tagMode?: string;
+    cityId?: string;
+    type?: string;
+    purpose?: string;
+    minPrice?: string;
+    maxPrice?: string;
+    sort?: string;
+    limit?: string;
+    offset?: string;
+  }) {
+    const { limit: l, offset: o } = page(input.limit, input.offset);
+    const tagMode = parseTagMode(input.tagMode);
+    const sort = parseSort(input.sort);
+    const tags = (input.tags ?? [])
+      .map((t) => this.tags.normalizeSlug(t))
+      .filter(Boolean);
+    const purpose = requirePurposeIfFiltering({
+      purpose: input.purpose,
+      type: input.type,
+      cityId: input.cityId,
+      minPrice: input.minPrice,
+      maxPrice: input.maxPrice,
+    });
+
+    if (input.cityId?.trim()) {
+      await this.cities.requireById(input.cityId.trim());
+    }
+
+    const chipTags = tags.length
+      ? await Promise.all(
+          tags.map(async (slug) => {
+            const hit = await this.tags.suggest(slug, 5);
+            return (
+              hit.find((t) => t.slug === slug) ?? {
+                id: slug,
+                slug,
+                nameEn: slug,
+                nameAr: slug,
+                usageCount: 0,
+              }
+            );
+          }),
+        )
+      : [];
+
+    const query: VideoSearchQuery = {
+      tags,
+      tagMode,
+      cityId: input.cityId?.trim() || undefined,
+      propertyType: input.type?.trim() || undefined,
+      purpose,
+      minPrice: parsePrice(input.minPrice),
+      maxPrice: parsePrice(input.maxPrice),
+      sort,
+      limit: l,
+      offset: o,
+    };
+
+    // Purpose filter lives on Postgres adType until OpenSearch docs are reindexed.
+    const result = purpose
+      ? await this.postgresIndex.search(query)
+      : await this.textSearch(query);
+    return {
+      items: result.items.map(presentVideo),
+      total: result.total,
+      limit: l,
+      offset: o,
+      tagMode,
+      sort,
+      purpose: purpose ?? null,
+      tags: chipTags,
+    };
+  }
+
   /** Single post by id → Scylla/Postgres directly. */
   async videoById(id: string) {
     if (!id?.trim()) {
@@ -167,13 +274,10 @@ export class SearchService {
     return presentVideoDetail(doc);
   }
 
-  /** Free-text / random search → OpenSearch IDs → hydrate from Scylla/Postgres. */
-  private async textSearch(query: {
-    q: string;
-    propertyType?: string;
-    limit: number;
-    offset: number;
-  }): Promise<{ items: VideoDocument[]; total: number }> {
+  /** Free-text / filter search → OpenSearch IDs → hydrate from Scylla/Postgres. */
+  private async textSearch(
+    query: VideoSearchQuery,
+  ): Promise<{ items: VideoDocument[]; total: number }> {
     if (this.elastic.enabled()) {
       try {
         const { ids, total } = await this.elastic.searchIds(query);
@@ -185,12 +289,7 @@ export class SearchService {
       }
     }
 
-    return this.postgresIndex.search({
-      q: query.q,
-      propertyType: query.propertyType,
-      limit: query.limit,
-      offset: query.offset,
-    });
+    return this.postgresIndex.search(query);
   }
 
   private async searchUsers(term: string, limit: number, offset: number) {
@@ -230,6 +329,8 @@ function presentVideo(v: VideoDocument) {
     advertiserUsername: v.advertiserUsername,
     likeCount: v.likeCount ?? 0,
     commentCount: v.commentCount ?? 0,
+    viewCount: v.viewCount ?? 0,
+    tags: v.tags ?? [],
   };
 }
 

@@ -59,10 +59,29 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
                 advertiserUsername: { type: 'keyword' },
                 status: { type: 'keyword' },
                 publishedAt: { type: 'date' },
+                likeCount: { type: 'integer' },
+                commentCount: { type: 'integer' },
+                viewCount: { type: 'integer' },
+                tags: { type: 'keyword' },
               },
             },
           },
         });
+      } else {
+        // Best-effort mapping updates for existing indexes
+        await this.client.indices
+          .putMapping({
+            index: this.indexName,
+            body: {
+              properties: {
+                likeCount: { type: 'integer' },
+                commentCount: { type: 'integer' },
+                viewCount: { type: 'integer' },
+                tags: { type: 'keyword' },
+              },
+            },
+          })
+          .catch(() => undefined);
       }
       this.logger.log(`OpenSearch index ready: ${this.indexName}`);
     } catch (err) {
@@ -83,6 +102,10 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
       body: {
         ...doc,
         propertyType: doc.propertyType?.toLowerCase() ?? null,
+        tags: (doc.tags ?? []).map((t) => t.toLowerCase()),
+        likeCount: doc.likeCount ?? 0,
+        commentCount: doc.commentCount ?? 0,
+        viewCount: doc.viewCount ?? 0,
       },
       refresh: true,
     });
@@ -100,31 +123,9 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
   ): Promise<{ ids: string[]; total: number }> {
     if (!this.client) return { ids: [], total: 0 };
 
-    const filter: object[] = [{ term: { status: 'PUBLISHED' } }];
-    if (query.cityId) filter.push({ term: { cityId: query.cityId } });
-    if (query.propertyType) {
-      filter.push({
-        term: { propertyType: query.propertyType.toLowerCase() },
-      });
-    }
-
-    const must: object[] = [];
-    if (query.q?.trim()) {
-      must.push({
-        multi_match: {
-          query: query.q.trim(),
-          fields: [
-            'title',
-            'cityNameEn',
-            'cityNameAr',
-            'district',
-            'advertiserUsername',
-          ],
-          type: 'best_fields',
-          fuzziness: 'AUTO',
-        },
-      });
-    }
+    const filter = buildFilters(query);
+    const must = buildMust(query);
+    const sort = buildSort(query);
 
     const result = await this.client.search({
       index: this.indexName,
@@ -138,7 +139,7 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
             must: must.length ? must : [{ match_all: {} }],
           },
         },
-        sort: [{ publishedAt: { order: 'desc' } }],
+        sort,
       },
     });
 
@@ -161,25 +162,9 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
   ): Promise<{ items: VideoDocument[]; total: number }> {
     if (!this.client) return { items: [], total: 0 };
 
-    const filter: object[] = [{ term: { status: 'PUBLISHED' } }];
-    if (query.cityId) filter.push({ term: { cityId: query.cityId } });
-    if (query.propertyType) {
-      filter.push({
-        term: { propertyType: query.propertyType.toLowerCase() },
-      });
-    }
-
-    const must: object[] = [];
-    if (query.q?.trim()) {
-      must.push({
-        multi_match: {
-          query: query.q.trim(),
-          fields: ['title', 'cityNameEn', 'cityNameAr', 'district'],
-          type: 'best_fields',
-          fuzziness: 'AUTO',
-        },
-      });
-    }
+    const filter = buildFilters(query);
+    const must = buildMust(query);
+    const sort = buildSort(query);
 
     const result = await this.client.search({
       index: this.indexName,
@@ -192,7 +177,7 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
             must: must.length ? must : [{ match_all: {} }],
           },
         },
-        sort: [{ publishedAt: { order: 'desc' } }],
+        sort,
       },
     });
 
@@ -211,4 +196,58 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
       total,
     };
   }
+}
+
+function buildFilters(query: VideoSearchQuery): object[] {
+  const filter: object[] = [{ term: { status: 'PUBLISHED' } }];
+  if (query.cityId) filter.push({ term: { cityId: query.cityId } });
+  if (query.propertyType) {
+    filter.push({
+      term: { propertyType: query.propertyType.toLowerCase() },
+    });
+  }
+  if (query.minPrice != null || query.maxPrice != null) {
+    const range: Record<string, number> = {};
+    if (query.minPrice != null) range.gte = query.minPrice;
+    if (query.maxPrice != null) range.lte = query.maxPrice;
+    filter.push({ range: { price: range } });
+  }
+  const tags = (query.tags ?? []).map((t) => t.toLowerCase()).filter(Boolean);
+  if (tags.length) {
+    if ((query.tagMode ?? 'ANY') === 'ALL') {
+      for (const tag of tags) filter.push({ term: { tags: tag } });
+    } else {
+      filter.push({ terms: { tags } });
+    }
+  }
+  return filter;
+}
+
+function buildMust(query: VideoSearchQuery): object[] {
+  const must: object[] = [];
+  if (query.q?.trim()) {
+    must.push({
+      multi_match: {
+        query: query.q.trim(),
+        fields: [
+          'title',
+          'cityNameEn',
+          'cityNameAr',
+          'district',
+          'advertiserUsername',
+          'tags',
+        ],
+        type: 'best_fields',
+        fuzziness: 'AUTO',
+      },
+    });
+  }
+  return must;
+}
+
+function buildSort(query: VideoSearchQuery): object[] {
+  const sort = query.sort ?? 'newest';
+  if (sort === 'liked') return [{ likeCount: { order: 'desc' } }, { publishedAt: { order: 'desc' } }];
+  if (sort === 'viewed') return [{ viewCount: { order: 'desc' } }, { publishedAt: { order: 'desc' } }];
+  return [{ publishedAt: { order: 'desc' } }];
 }

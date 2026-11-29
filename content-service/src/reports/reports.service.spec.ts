@@ -16,6 +16,10 @@ describe('ReportsService', () => {
   };
   const posts = {
     findOne: vi.fn(),
+    find: vi.fn(async () => []),
+  };
+  const media = {
+    find: vi.fn(async () => []),
   };
   const engagement = {
     syncReport: vi.fn(async () => undefined),
@@ -26,11 +30,14 @@ describe('ReportsService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     posts.findOne.mockResolvedValue({ id: 'v1', status: 'PUBLISHED' });
+    posts.find.mockResolvedValue([]);
+    media.find.mockResolvedValue([]);
     reports.count.mockResolvedValue(0);
     reports.findOne.mockResolvedValue(null);
     service = new ReportsService(
       reports as never,
       posts as never,
+      media as never,
       engagement as never,
     );
   });
@@ -52,6 +59,7 @@ describe('ReportsService', () => {
       { ip: '1.2.3.4', userAgent: 'test' },
     );
     expect(result.ok).toBe(true);
+    expect(result.status).toBe('PENDING');
     expect(result.message.en).toMatch(/community safe/i);
     expect(reports.save).toHaveBeenCalled();
     expect(engagement.syncReport).toHaveBeenCalled();
@@ -115,5 +123,76 @@ describe('ReportsService', () => {
     const result = await service.listOpen();
     expect(result.total).toBe(1);
     expect(result.items[0].category).toBe('SPAM_MISLEADING');
+  });
+
+  it('listMine empty returns empty copy', async () => {
+    reports.findAndCount.mockResolvedValue([[], 0]);
+    const result = await service.listMine({ id: 'u1' } as never);
+    expect(result.total).toBe(0);
+    expect(result.empty?.en).toMatch(/haven’t reported/i);
+  });
+
+  it('listMine maps OPEN→PENDING and shows available video', async () => {
+    reports.findAndCount.mockResolvedValue([
+      [
+        {
+          id: 'r1',
+          videoId: 'v1',
+          reporterId: 'u1',
+          category: 'INAPPROPRIATE',
+          message: null,
+          status: 'OPEN',
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        },
+      ],
+      1,
+    ]);
+    posts.find.mockResolvedValue([
+      {
+        id: 'v1',
+        status: 'PUBLISHED',
+        description: 'Nice villa for sale',
+        propertyType: 'villa',
+        coverMediaId: 'm1',
+      },
+    ]);
+    media.find
+      .mockResolvedValueOnce([{ id: 'm1', path: 'cover.jpg', postId: 'v1' }])
+      .mockResolvedValueOnce([]);
+
+    const result = await service.listMine({ id: 'u1' } as never);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].status).toBe('PENDING');
+    expect(result.items[0].statusLabel.en).toBe('Pending');
+    expect(result.items[0].videoAvailable).toBe(true);
+    expect(result.items[0].video?.title).toMatch(/Nice villa/);
+    expect(result.items[0].video?.thumbnailUrl).toBe('/uploads/cover.jpg');
+    expect(result.items[0].unavailableMessage).toBeNull();
+  });
+
+  it('listMine marks removed video unavailable', async () => {
+    reports.findAndCount.mockResolvedValue([
+      [
+        {
+          id: 'r2',
+          videoId: 'v2',
+          reporterId: 'u1',
+          category: 'FRAUD_SCAM',
+          message: null,
+          status: 'REVIEWED',
+          createdAt: new Date('2026-01-02T00:00:00.000Z'),
+        },
+      ],
+      1,
+    ]);
+    posts.find.mockResolvedValue([
+      { id: 'v2', status: 'INACTIVE', description: 'Gone', coverMediaId: null },
+    ]);
+
+    const result = await service.listMine({ id: 'u1' } as never);
+    expect(result.items[0].status).toBe('RESOLVED');
+    expect(result.items[0].videoAvailable).toBe(false);
+    expect(result.items[0].video).toBeNull();
+    expect(result.items[0].unavailableMessage?.en).toMatch(/no longer available/i);
   });
 });

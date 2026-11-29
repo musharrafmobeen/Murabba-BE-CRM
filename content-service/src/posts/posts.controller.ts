@@ -16,6 +16,7 @@ import { memoryStorage } from 'multer';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth-user.entity.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { SetPostTagsDto } from '../tags/tags.dto.js';
 import { UpdatePostDto, ValidateLicenseDto } from './posts.dto.js';
 import { PostsService } from './posts.service.js';
 import { FILE_MAX_BYTES, VIDEO_MAX_BYTES } from './posts.constants.js';
@@ -50,6 +51,16 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ) {
     return this.posts.update(user, id, dto);
+  }
+
+  /** Replace tags on a draft post (typeahead labels or slugs). */
+  @Patch(':id/tags')
+  setTags(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetPostTagsDto,
+  ) {
+    return this.posts.setTags(user, id, dto.tags ?? []);
   }
 
   @Post(':id/license/validate')

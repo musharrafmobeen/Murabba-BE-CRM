@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { CitiesModule } from '../cities/cities.module.js';
 import { SearchModule } from '../search/search.module.js';
 import { AdminModule } from '../admin/admin.module.js';
+import { TagsModule } from '../tags/tags.module.js';
 import { LocalMediaStore } from './local-media.store.js';
 import { PostFile } from './post-file.entity.js';
 import { PostMedia } from './post-media.entity.js';
@@ -18,6 +19,7 @@ import { PostsService } from './posts.service.js';
     AdminModule,
     CitiesModule,
     SearchModule,
+    TagsModule,
     TypeOrmModule.forFeature([Post, PostMedia, PostFile]),
   ],
   controllers: [PostsController, AdminPostsController],

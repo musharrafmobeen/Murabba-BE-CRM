@@ -16,6 +16,9 @@ import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
 import { VideoReport } from '../reports/video-report.entity.js';
+import { PostTag } from '../tags/post-tag.entity.js';
+import { Tag } from '../tags/tag.entity.js';
+import { FollowLink } from '../timeline/follow-link.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
 
 export function typeormOptions() {
@@ -48,6 +51,9 @@ export function typeormOptions() {
       CommentReaction,
       VideoReport,
       VideoLike,
+      Tag,
+      PostTag,
+      FollowLink,
     ],
     migrations: ['dist/database/migrations/*.js'],
     synchronize: false,

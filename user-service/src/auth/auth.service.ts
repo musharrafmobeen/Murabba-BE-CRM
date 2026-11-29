@@ -25,6 +25,7 @@ import type { PhotoFile, UpdateProfileDto } from '../users/profile.dto.js';
 import { UsersService } from '../users/users.service.js';
 import { ContentPostsClient } from '../content/content-posts.client.js';
 import { FollowsService } from '../follows/follows.service.js';
+import { accountManagementCatalog } from './account-management.copy.js';
 import { LoginDto, SignupDto } from './auth.dto.js';
 import { OtpSession } from './otp-session.entity.js';
 import { OTP_SENDER, type OtpSender } from './otp.sender.js';
@@ -137,12 +138,56 @@ export class AuthService {
     session.consumedAt = new Date();
     await this.sessions.save(session);
 
+    if (session.purpose === 'change_phone') {
+      const user = await this.completeChangePhone(session);
+      return {
+        ok: true as const,
+        phoneChanged: true as const,
+        user: this.users.toPublic(user),
+      };
+    }
+
     const user =
       session.purpose === 'signup'
         ? await this.createUser(session)
         : await this.completeLogin(session.phone);
 
     return this.authResponse(user);
+  }
+
+  /** Settings → Account Management options + delete confirmation copy. */
+  accountManagement(user: User) {
+    return accountManagementCatalog({
+      isAdvertiser: Boolean(user.isAdvertiser),
+      phone: user.phone,
+    });
+  }
+
+  /** Start OTP to new mobile number (logged-in only). */
+  async startChangePhone(user: User, rawPhone: string) {
+    if (!this.users.isActive(user)) {
+      throw new AppError(ErrorCode.ACCOUNT_INACTIVE, HttpStatus.FORBIDDEN, {
+        isActive: false,
+        recoverable: true,
+      });
+    }
+
+    const phone = normalizePhone(rawPhone);
+    if (phone === normalizePhone(user.phone)) {
+      throw new AppError(ErrorCode.PHONE_UNCHANGED, HttpStatus.BAD_REQUEST);
+    }
+
+    const taken = await this.users.findByPhone(phone);
+    if (taken && taken.id !== user.id) {
+      throw new AppError(
+        ErrorCode.PHONE_ALREADY_REGISTERED,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    await this.assertPhoneNotLocked(phone);
+    // username column carries owner userId for change_phone sessions.
+    return this.startSession('change_phone', phone, user.id);
   }
 
   async me(user: User) {
@@ -166,6 +211,7 @@ export class AuthService {
   }
 
   async deleteAccount(user: User) {
+    const catalog = this.accountManagement(user);
     if (!this.users.isActive(user)) {
       return {
         ok: true,
@@ -174,6 +220,7 @@ export class AuthService {
           ? ('ADVERTISER' as const)
           : ('USER' as const),
         unpublishedPosts: false,
+        message: catalog.deleteSuccess,
       };
     }
 
@@ -183,7 +230,10 @@ export class AuthService {
     if (user.isAdvertiser) {
       await this.contentPosts.deactivateAdvertiserPosts(user.id);
     }
-    return result;
+    return {
+      ...result,
+      message: catalog.deleteSuccess,
+    };
   }
 
   private async startSession(
@@ -314,6 +364,35 @@ export class AuthService {
       });
     }
     return this.users.markLogin(user);
+  }
+
+  private async completeChangePhone(session: OtpSession): Promise<User> {
+    const userId = session.username?.trim();
+    if (!userId) {
+      throw new AppError(ErrorCode.SESSION_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+    const user = await this.users.findById(userId);
+    if (!user || !this.users.isActive(user)) {
+      throw new AppError(ErrorCode.ACCOUNT_INACTIVE, HttpStatus.FORBIDDEN, {
+        isActive: false,
+        recoverable: true,
+      });
+    }
+
+    const taken = await this.users.findByPhone(session.phone);
+    if (taken && taken.id !== user.id) {
+      throw new AppError(
+        ErrorCode.PHONE_ALREADY_REGISTERED,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    const oldPhone = user.phone;
+    const saved = await this.users.updatePhone(user, session.phone);
+    if (oldPhone !== session.phone) {
+      await this.sessions.delete({ phone: oldPhone });
+    }
+    return saved;
   }
 
   private async authResponse(user: User) {

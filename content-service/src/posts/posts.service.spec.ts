@@ -32,6 +32,7 @@ describe('PostsService.publish', () => {
       })),
       save: vi.fn(),
     };
+    const tags = { listForPost: vi.fn(async () => []), setPostTags: vi.fn() };
     const service = new PostsService(
       posts as never,
       {} as never,
@@ -39,6 +40,7 @@ describe('PostsService.publish', () => {
       {} as never,
       {} as never,
       {} as never,
+      tags as never,
     );
 
     await expect(
@@ -53,6 +55,7 @@ describe('PostsService.publish', () => {
   });
 
   it('rejects non-advertisers', async () => {
+    const tags = { listForPost: vi.fn(async () => []), setPostTags: vi.fn() };
     const service = new PostsService(
       {} as never,
       {} as never,
@@ -60,6 +63,7 @@ describe('PostsService.publish', () => {
       {} as never,
       {} as never,
       {} as never,
+      tags as never,
     );
     await expect(
       service.create({

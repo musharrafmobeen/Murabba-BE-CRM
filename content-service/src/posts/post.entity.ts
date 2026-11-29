@@ -104,6 +104,10 @@ export class Post {
   @Column({ type: 'timestamptz', nullable: true })
   publishedAt: Date | null;
 
+  /** Incremented by view tracking (sort: Most Viewed). */
+  @Column({ type: 'int', default: 0 })
+  viewCount: number;
+
   @OneToMany(() => PostMedia, (media) => media.post)
   media: PostMedia[];
 

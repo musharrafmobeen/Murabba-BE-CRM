@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -23,6 +24,20 @@ export class ReportsController {
   @Get('report-categories')
   categories() {
     return this.reports.categories();
+  }
+
+  /**
+   * My Reports — Settings → My Reports.
+   * Static path must stay above :videoId routes.
+   */
+  @Get('reports/me')
+  @UseGuards(JwtAuthGuard)
+  myReports(
+    @CurrentUser() user: AuthUser,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.reports.listMine(user, { limit, offset });
   }
 
   @Post(':videoId/reports')

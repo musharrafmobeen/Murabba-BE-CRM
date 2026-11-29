@@ -26,4 +26,7 @@ export type VideoDocument = {
   /** Denormalized engagement (synced to Scylla posts_by_id). */
   likeCount?: number;
   commentCount?: number;
+  viewCount?: number;
+  /** Normalized tag slugs for search/filter. */
+  tags?: string[];
 };

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Application Features</title><style>@page { size: A4; margin: 16mm 14mm; }
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Metr Application Features</title><style>@page { size: A4; margin: 16mm 14mm; }
 body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.45; }
 h1 { font-size: 20pt; border-bottom: 2px solid #0f3d4c; padding-bottom: 8px; color: #0f3d4c; }
 h2 { font-size: 14pt; color: #0f3d4c; margin-top: 26px; page-break-after: avoid; }
@@ -15,382 +15,980 @@ ul { margin: 6px 0 10px 18px; }
 li { margin: 2px 0; }
 a { color: #0f3d4c; }</style></head><body>
 <h1>Metr Application — Current Features &amp; API Reference</h1>
-<p><strong>Audience:</strong> frontend, QA, stakeholders  </p>
-<p><strong>Date:</strong> 19 November 2026  </p>
-<p><strong>Services:</strong> <code>user-service</code> (<code>:3000</code>) · <code>content-service</code> (<code>:3001</code>)  </p>
-<p><strong>Routes inventory (old + new):</strong> <code>docs/Metr-API-Routes.json</code>  </p>
-<p><strong>Postman:</strong> <code>postman/Metr-API.postman_collection.json</code></p>
-<p>This document describes <strong>everything currently implemented</strong> on the local backends: auth, soft-delete, follows, advertiser posts, search, comments, likes, reports, CMS, and contact/recovery — with curls and response shapes.</p>
+<p><strong>Audience:</strong> frontend, QA, stakeholders<br />
+<strong>Date:</strong> 30 November 2026<br />
+<strong>Services:</strong> <code>user-service</code> (<code>:3000</code>) · <code>content-service</code> (<code>:3001</code>)<br />
+<strong>Routes inventory (old + new):</strong> <code>docs/Metr-API-Routes.json</code><br />
+<strong>Postman:</strong> <code>postman/Metr-API.postman_collection.json</code></p>
+<p>This document describes <strong>everything currently implemented</strong> on the local backends: auth, soft-delete, account management (change mobile), follows, advertiser posts, tags, timeline, Rent/Buy filters, search, comments, likes, reports (incl. My Reports), CMS, and contact/recovery — with curls and response shapes.</p>
+<p><strong>Local verification (30 Nov 2026):</strong> user-service <strong>52</strong> unit tests · content-service <strong>88</strong> unit tests · all smoke scripts green (<code>auth-isactive</code>, <code>account-management</code>, <code>comments-reports</code>, <code>tags-search</code>, <code>filter-purpose</code>, <code>extensive</code>, <code>full-local</code>).</p>
 <hr />
 <h2>1. Architecture snapshot</h2>
-<table><thead><tr><th>Layer Role</th></tr></thead><tbody><tr><td><strong>Postgres</strong> Canonical source of truth (users, posts, comments, likes, reports, CMS)</td></tr><tr><td><strong>ScyllaDB</strong> (optional) Video/listing store + engagement dual-write when <code>CONTACT_POINTS</code> set</td></tr><tr><td><strong>OpenSearch</strong> (optional) Free-text search; falls back to Postgres if unavailable</td></tr><tr><td><strong>user-service :3000</strong> Auth, profile, follows, admin user restore</td></tr><tr><td><strong>content-service :3001</strong> Posts, search, engagement, CMS, contact</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Postgres</strong></td>
+<td>Canonical source of truth (users, posts, comments, likes, reports, CMS)</td>
+</tr>
+<tr>
+<td><strong>ScyllaDB</strong> (optional)</td>
+<td>Video/listing store + engagement dual-write when <code>CONTACT_POINTS</code> set</td>
+</tr>
+<tr>
+<td><strong>OpenSearch</strong> (optional)</td>
+<td>Free-text search; falls back to Postgres if unavailable</td>
+</tr>
+<tr>
+<td><strong>user-service :3000</strong></td>
+<td>Auth, profile, follows, admin user restore</td>
+</tr>
+<tr>
+<td><strong>content-service :3001</strong></td>
+<td>Posts, search, engagement, CMS, contact</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Identity rule:</strong> published listing <code>videoId</code> === <code>postId</code> (same UUID).</p>
 <p><strong>Errors (bilingual):</strong></p>
-<pre><code>{ "error": "CODE", "message": { "en": "...", "ar": "..." } }</code></pre>
+<pre><code class="language-json">{ &quot;error&quot;: &quot;CODE&quot;, &quot;message&quot;: { &quot;en&quot;: &quot;...&quot;, &quot;ar&quot;: &quot;...&quot; } }
+</code></pre>
 <p>Show <code>message.en</code> or <code>message.ar</code> from the device language. Map UI to <code>error</code>, not HTTP alone.</p>
 <p><strong>Auth headers</strong></p>
-<table><thead><tr><th>Kind Header</th></tr></thead><tbody><tr><td>User JWT <code>Authorization: Bearer &lt;accessToken&gt;</code></td></tr><tr><td>Admin <code>x-admin-key: &lt;ADMIN_API_KEY&gt;</code> (local default often <code>metr-dev-admin-key</code>)</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Header</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User JWT</td>
+<td><code>Authorization: Bearer &lt;accessToken&gt;</code></td>
+</tr>
+<tr>
+<td>Admin</td>
+<td><code>x-admin-key: &lt;ADMIN_API_KEY&gt;</code> (local default often <code>metr-dev-admin-key</code>)</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2>2. Old vs new (quick map)</h2>
-<table><thead><tr><th>Status Meaning</th></tr></thead><tbody><tr><td><strong>Old</strong> Documented in Sep/Oct Frontend API Guide</td></tr><tr><td><strong>Changed</strong> Same path, new behavior/fields</td></tr><tr><td><strong>New</strong> Added since that guide</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Old</strong></td>
+<td>Documented in Sep/Oct Frontend API Guide</td>
+</tr>
+<tr>
+<td><strong>Changed</strong></td>
+<td>Same path, new behavior/fields</td>
+</tr>
+<tr>
+<td><strong>New</strong></td>
+<td>Added since that guide</td>
+</tr>
+</tbody>
+</table>
 <h3>Changed</h3>
-<ul><li><code>POST /auth/login</code> → returns <code>isActive</code> / <code>recoverable</code></li><li><code>POST /auth/otp/verify</code> → returns <code>isActive</code></li><li><code>DELETE /auth/account</code> → soft-delete (<code>INACTIVE</code>), not hard delete</li></ul>
+<ul>
+<li><code>POST /auth/login</code> → returns <code>isActive</code> / <code>recoverable</code></li>
+<li><code>POST /auth/otp/verify</code> → JWT for signup/login; <code>{ ok, phoneChanged, user }</code> for change-mobile</li>
+<li><code>DELETE /auth/account</code> → soft-delete (<code>INACTIVE</code>) + bilingual success message</li>
+<li><code>GET /search/videos</code> → purpose <code>RENT|BUY</code> required when filtering by type/city/price</li>
+</ul>
 <h3>New feature groups</h3>
-<p><strong>1.</strong> Admin restore user  </p>
-<p><strong>2.</strong> Advertiser posts draft → publish  </p>
-<p><strong>3.</strong> Search / listing feed (+ <code>likeCount</code>, <code>commentCount</code>)  </p>
-<p><strong>4.</strong> Video comments (1-level replies + reactions)  </p>
-<p><strong>5.</strong> Video likes / liked tab  </p>
-<p><strong>6.</strong> Report video + admin queue  </p>
-<p><strong>7.</strong> Admin deactivate advertiser posts  </p>
+<ol>
+<li>Admin restore user  </li>
+<li>Advertiser posts draft → publish  </li>
+<li>Search / listing feed (+ <code>likeCount</code>, <code>commentCount</code>, tags, purpose)  </li>
+<li>Video comments (1-level replies + reactions)  </li>
+<li>Video likes / liked tab  </li>
+<li>Report video + <strong>My Reports</strong> + admin queue  </li>
+<li>Admin deactivate advertiser posts  </li>
+<li><strong>Search by Tags</strong> (suggest + ANY/ALL)  </li>
+<li><strong>TikTok-style Timeline</strong> (public / following)  </li>
+<li><strong>Filter Rent/Buy</strong> (+ property type, city, price)  </li>
+<li><strong>Settings → Account Management</strong> (change mobile OTP + delete warning catalog)</li>
+</ol>
 <p>Full machine-readable list: <strong><code>docs/Metr-API-Routes.json</code></strong>.</p>
 <hr />
 <h2>3. Health</h2>
-<pre><code>curl http://localhost:3000/health
-curl http://localhost:3001/health</code></pre>
+<pre><code class="language-bash">curl http://localhost:3000/health
+curl http://localhost:3001/health
+</code></pre>
 <p><strong>200</strong> <code>{ "status":"ok", "service":"user-service|content-service", "timestamp":"..." }</code></p>
 <hr />
 <h2>4. Auth (signup / login / OTP)</h2>
 <h3>OTP rules (auth + recovery)</h3>
-<table><thead><tr><th>Rule Value</th></tr></thead><tbody><tr><td>Length 6 digits</td></tr><tr><td>TTL 2 minutes</td></tr><tr><td>Max wrong attempts 3 → lock 5 minutes</td></tr><tr><td>Resend cooldown 30 seconds</td></tr><tr><td>Max resends 3 / session</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Length</td>
+<td>6 digits</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>2 minutes</td>
+</tr>
+<tr>
+<td>Max wrong attempts</td>
+<td>3 → lock 5 minutes</td>
+</tr>
+<tr>
+<td>Resend cooldown</td>
+<td>30 seconds</td>
+</tr>
+<tr>
+<td>Max resends</td>
+<td>3 / session</td>
+</tr>
+</tbody>
+</table>
 <p>If 4Jawaly is not configured, OTP is logged in the <strong>user-service</strong> (or content-service for recovery) terminal: <code>OTP for +9665…: 123456</code>.</p>
 <h3>Username available (old)</h3>
-<pre><code>curl "http://localhost:3000/users/username/available?username=Murabaa-1837"</code></pre>
+<pre><code class="language-bash">curl &quot;http://localhost:3000/users/username/available?username=Murabaa-1837&quot;
+</code></pre>
 <p><strong>200</strong> <code>{ "available": true|false }</code></p>
 <h3>Sign up (old)</h3>
-<pre><code>curl -X POST http://localhost:3000/auth/signup \
-  -H "Content-Type: application/json" \
-  -d "{\"phone\":\"+96651234567\",\"username\":\"Murabaa-1837\",\"acceptedTerms\":true}"</code></pre>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/auth/signup \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;username\&quot;:\&quot;Murabaa-1837\&quot;,\&quot;acceptedTerms\&quot;:true}&quot;
+</code></pre>
 <p><code>username</code> optional → auto <code>user-####</code>. New users are normal (<code>isAdvertiser: false</code>).</p>
 <p><strong>201</strong> <code>{ sessionId, expiresAt, resendAvailableAt, attemptsRemaining }</code></p>
-<table><thead><tr><th>Error HTTP</th></tr></thead><tbody><tr><td><code>TERMS_REQUIRED</code> 400</td></tr><tr><td><code>USERNAME_INVALID</code> 400</td></tr><tr><td><code>USERNAME_TAKEN</code> 409</td></tr><tr><td><code>PHONE_ALREADY_REGISTERED</code> 409 (includes soft-deleted phones)</td></tr><tr><td><code>OTP_LOCKED</code> 429</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TERMS_REQUIRED</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>USERNAME_INVALID</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>USERNAME_TAKEN</code></td>
+<td>409</td>
+</tr>
+<tr>
+<td><code>PHONE_ALREADY_REGISTERED</code></td>
+<td>409 (includes soft-deleted phones)</td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>429</td>
+</tr>
+</tbody>
+</table>
 <h3>Log in (changed — <code>isActive</code>)</h3>
-<pre><code>curl -X POST http://localhost:3000/auth/login \
-  -H "Content-Type: application/json" \
-  -d "{\"phone\":\"+96651234567\"}"</code></pre>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/auth/login \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;}&quot;
+</code></pre>
 <p><strong>Active account</strong></p>
-<pre><code>{
-  "isActive": true,
-  "sessionId": "uuid",
-  "expiresAt": "...",
-  "resendAvailableAt": "...",
-  "attemptsRemaining": 3
-}</code></pre>
+<pre><code class="language-json">{
+  &quot;isActive&quot;: true,
+  &quot;sessionId&quot;: &quot;uuid&quot;,
+  &quot;expiresAt&quot;: &quot;...&quot;,
+  &quot;resendAvailableAt&quot;: &quot;...&quot;,
+  &quot;attemptsRemaining&quot;: 3
+}
+</code></pre>
 <p><strong>Soft-deleted account (no OTP session)</strong></p>
-<pre><code>{ "isActive": false, "recoverable": true }</code></pre>
+<pre><code class="language-json">{ &quot;isActive&quot;: false, &quot;recoverable&quot;: true }
+</code></pre>
 <p>Frontend must <strong>not</strong> treat this as “phone doesn’t exist”. Unknown phones still return <strong>404</strong> <code>PHONE_NOT_REGISTERED</code>.</p>
 <h3>Verify OTP (changed — <code>isActive</code> on response)</h3>
-<pre><code>curl -X POST http://localhost:3000/auth/otp/verify \
-  -H "Content-Type: application/json" \
-  -d "{\"sessionId\":\"SESSION_ID\",\"code\":\"123456\"}"</code></pre>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/auth/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+</code></pre>
 <p><strong>201</strong></p>
-<pre><code>{
-  "accessToken": "eyJ...",
-  "isActive": true,
-  "user": {
-    "id": "uuid",
-    "username": "Murabaa-1837",
-    "phone": "+96651234567",
-    "displayName": null,
-    "city": null,
-    "bio": null,
-    "photoUrl": null,
-    "isAdvertiser": false,
-    "status": "ACTIVE"
+<pre><code class="language-json">{
+  &quot;accessToken&quot;: &quot;eyJ...&quot;,
+  &quot;isActive&quot;: true,
+  &quot;user&quot;: {
+    &quot;id&quot;: &quot;uuid&quot;,
+    &quot;username&quot;: &quot;Murabaa-1837&quot;,
+    &quot;phone&quot;: &quot;+96651234567&quot;,
+    &quot;displayName&quot;: null,
+    &quot;city&quot;: null,
+    &quot;bio&quot;: null,
+    &quot;photoUrl&quot;: null,
+    &quot;isAdvertiser&quot;: false,
+    &quot;status&quot;: &quot;ACTIVE&quot;
   }
-}</code></pre>
-<table><thead><tr><th>Error Notes</th></tr></thead><tbody><tr><td><code>OTP_INVALID</code> + <code>attemptsRemaining</code></td></tr><tr><td><code>OTP_EXPIRED</code> </td></tr><tr><td><code>OTP_LOCKED</code> + <code>lockedUntil</code></td></tr><tr><td><code>SESSION_NOT_FOUND</code> </td></tr><tr><td><code>ACCOUNT_INACTIVE</code> Deactivated between start &amp; verify</td></tr></tbody></table>
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OTP_INVALID</code></td>
+<td>+ <code>attemptsRemaining</code></td>
+</tr>
+<tr>
+<td><code>OTP_EXPIRED</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>OTP_LOCKED</code></td>
+<td>+ <code>lockedUntil</code></td>
+</tr>
+<tr>
+<td><code>SESSION_NOT_FOUND</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>ACCOUNT_INACTIVE</code></td>
+<td>Deactivated between start &amp; verify</td>
+</tr>
+</tbody>
+</table>
 <h3>Resend OTP (old)</h3>
-<pre><code>curl -X POST http://localhost:3000/auth/otp/resend \
-  -H "Content-Type: application/json" \
-  -d "{\"sessionId\":\"SESSION_ID\"}"</code></pre>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/auth/otp/resend \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;}&quot;
+</code></pre>
 <h3>Me / update / photo / logout (old)</h3>
-<pre><code>curl http://localhost:3000/auth/me -H "Authorization: Bearer ACCESS_TOKEN"
+<pre><code class="language-bash">curl http://localhost:3000/auth/me -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 curl -X PATCH http://localhost:3000/auth/me \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"displayName\":\"Mohammed Ahmed\",\"city\":\"Riyadh\",\"bio\":\"Hello\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;displayName\&quot;:\&quot;Mohammed Ahmed\&quot;,\&quot;city\&quot;:\&quot;Riyadh\&quot;,\&quot;bio\&quot;:\&quot;Hello\&quot;}&quot;
 
 curl -X POST http://localhost:3000/auth/me/photo \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -F "photo=@./avatar.jpg"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -F &quot;photo=@./avatar.jpg&quot;
 
 curl -X POST http://localhost:3000/auth/logout \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
 <p>Photo URLs are relative — prefix with <code>http://localhost:3000</code>.</p>
 <hr />
 <h2>5. Soft-delete &amp; restore</h2>
 <h3>Delete account (changed → soft)</h3>
-<pre><code>curl -X DELETE http://localhost:3000/auth/account \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+<pre><code class="language-bash">curl -X DELETE http://localhost:3000/auth/account \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
 <p><strong>200</strong></p>
-<pre><code>{ "ok": true, "status": "INACTIVE", "role": "USER" }</code></pre>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;status&quot;: &quot;INACTIVE&quot;,
+  &quot;role&quot;: &quot;USER&quot;,
+  &quot;unpublishedPosts&quot;: false,
+  &quot;message&quot;: { &quot;en&quot;: &quot;Account deleted successfully&quot;, &quot;ar&quot;: &quot;تم حذف الحساب بنجاح&quot; }
+}
+</code></pre>
 <p>Advertiser example:</p>
-<pre><code>{ "ok": true, "status": "INACTIVE", "role": "ADVERTISER", "unpublishedPosts": true }</code></pre>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;status&quot;: &quot;INACTIVE&quot;,
+  &quot;role&quot;: &quot;ADVERTISER&quot;,
+  &quot;unpublishedPosts&quot;: true,
+  &quot;message&quot;: { &quot;en&quot;: &quot;Account deleted successfully&quot;, &quot;ar&quot;: &quot;تم حذف الحساب بنجاح&quot; }
+}
+</code></pre>
 <p><strong>Side effects</strong></p>
-<ul><li><code>status = INACTIVE</code>; JWT invalidated  </li><li>Follows cleared  </li><li>Advertiser published posts → <code>INACTIVE</code> (hidden from search) via content-service admin deactivate  </li></ul>
+<ul>
+<li><code>status = INACTIVE</code>; JWT invalidated  </li>
+<li>Profile anonymized (<code>delete_user_*</code> / <code>delete_advertiser_*</code>)  </li>
+<li>Follows cleared  </li>
+<li>Advertiser published posts → <code>INACTIVE</code> (hidden from search) via content-service admin deactivate  </li>
+</ul>
 <h3>Admin restore (new)</h3>
-<pre><code>curl -X POST http://localhost:3000/admin/users/USER_ID/restore \
-  -H "x-admin-key: metr-dev-admin-key" \
-  -H "Content-Type: application/json" \
-  -d "{}"</code></pre>
-<p>Optional body: <code>{ "username": "new_name" }</code>.  </p>
-<p>Ads stay inactive until republished. Recovery <strong>contact ticket does not auto-restore</strong>.</p>
+<pre><code class="language-bash">curl -X POST http://localhost:3000/admin/users/USER_ID/restore \
+  -H &quot;x-admin-key: metr-dev-admin-key&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{}&quot;
+</code></pre>
+<hr />
+<h2>5b. Settings — Account Management (new · sp5)</h2>
+<p>Logged-in only. Password change is out of scope (OTP login only).</p>
+<h3>Catalog (options + delete confirmation copy)</h3>
+<pre><code class="language-bash">curl http://localhost:3000/auth/account \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
+<p><strong>200</strong> (abridged)</p>
+<pre><code class="language-json">{
+  &quot;phone&quot;: &quot;+9665…&quot;,
+  &quot;role&quot;: &quot;USER&quot;,
+  &quot;options&quot;: [
+    { &quot;key&quot;: &quot;changeMobile&quot;, &quot;label&quot;: { &quot;en&quot;: &quot;Change Mobile Number&quot;, &quot;ar&quot;: &quot;تغيير رقم الجوال&quot; } },
+    { &quot;key&quot;: &quot;deleteAccount&quot;, &quot;label&quot;: { &quot;en&quot;: &quot;Delete Account&quot;, &quot;ar&quot;: &quot;حذف الحساب&quot; } }
+  ],
+  &quot;deleteWarning&quot;: {
+    &quot;title&quot;: { &quot;en&quot;: &quot;Delete Account&quot;, &quot;ar&quot;: &quot;حذف الحساب&quot; },
+    &quot;body&quot;: {
+      &quot;en&quot;: &quot;Are you sure you want to delete your account? This action cannot be undone.&quot;,
+      &quot;ar&quot;: &quot;هل أنت متأكد أنك تريد حذف حسابك؟ لا يمكن التراجع عن هذا الإجراء.&quot;
+    },
+    &quot;retentionNotice&quot;: { &quot;en&quot;: &quot;…&quot;, &quot;ar&quot;: &quot;…&quot; },
+    &quot;confirmLabel&quot;: { &quot;en&quot;: &quot;Yes, Delete&quot;, &quot;ar&quot;: &quot;نعم، احذف&quot; },
+    &quot;cancelLabel&quot;: { &quot;en&quot;: &quot;Cancel&quot;, &quot;ar&quot;: &quot;إلغاء&quot; }
+  }
+}
+</code></pre>
+<p>FE must show <code>deleteWarning</code> before calling <code>DELETE /auth/account</code>.</p>
+<h3>Change mobile number (OTP)</h3>
+<pre><code class="language-bash"># 1) Start OTP to the NEW number
+curl -X POST http://localhost:3000/auth/account/phone \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+966598765432\&quot;}&quot;
+
+# 2) Verify (same OTP verify endpoint; purpose=change_phone)
+curl -X POST http://localhost:3000/auth/otp/verify \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
+</code></pre>
+<p><strong>200 (change phone)</strong></p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;phoneChanged&quot;: true,
+  &quot;user&quot;: { &quot;id&quot;: &quot;uuid&quot;, &quot;phone&quot;: &quot;+966598765432&quot;, &quot;status&quot;: &quot;ACTIVE&quot; }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PHONE_UNCHANGED</code></td>
+<td>New number equals current</td>
+</tr>
+<tr>
+<td><code>PHONE_ALREADY_REGISTERED</code></td>
+<td>Number taken (incl. soft-deleted)</td>
+</tr>
+<tr>
+<td><code>OTP_INVALID</code> / <code>OTP_EXPIRED</code></td>
+<td>Bad/expired code</td>
+</tr>
+<tr>
+<td><code>ACCOUNT_INACTIVE</code></td>
+<td>User deactivated mid-flow</td>
+</tr>
+</tbody>
+</table>
+<p>Resend uses existing <code>POST /auth/otp/resend</code>. JWT stays valid after a successful phone change.</p>
+<p>Optional body: <code>{ "username": "new_name" }</code>.<br />
+Ads stay inactive until republished. Recovery <strong>contact ticket does not auto-restore</strong>.</p>
 <h3>Admin deactivate posts (new)</h3>
-<pre><code>curl -X POST http://localhost:3001/admin/posts/advertisers/ADVERTISER_ID/deactivate \
-  -H "x-admin-key: metr-dev-admin-key"</code></pre>
+<pre><code class="language-bash">curl -X POST http://localhost:3001/admin/posts/advertisers/ADVERTISER_ID/deactivate \
+  -H &quot;x-admin-key: metr-dev-admin-key&quot;
+</code></pre>
 <p><strong>200</strong> <code>{ "ok": true, "deactivated": 1 }</code></p>
 <hr />
 <h2>6. Follow advertisers (old)</h2>
 <p>Advertisers only (<code>isAdvertiser: true</code>). There is <strong>no</strong> public upgrade-to-advertiser API yet — set in DB for local testing.</p>
-<pre><code>curl "http://localhost:3000/users/search?q=ali&amp;limit=20&amp;offset=0" \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+<pre><code class="language-bash">curl &quot;http://localhost:3000/users/search?q=ali&amp;limit=20&amp;offset=0&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
-curl "http://localhost:3000/users/suggested?limit=20" \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+curl &quot;http://localhost:3000/users/suggested?limit=20&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 curl http://localhost:3000/users/USER_ID \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
-curl "http://localhost:3000/users/USER_ID/followers?limit=20&amp;offset=0" \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+curl &quot;http://localhost:3000/users/USER_ID/followers?limit=20&amp;offset=0&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
-curl "http://localhost:3000/users/USER_ID/following?limit=20&amp;offset=0" \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+curl &quot;http://localhost:3000/users/USER_ID/following?limit=20&amp;offset=0&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 curl -X POST http://localhost:3000/users/ADVERTISER_ID/follow \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 curl -X DELETE http://localhost:3000/users/ADVERTISER_ID/follow \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
-<p>Non-advertiser follow → <strong>403</strong> <code>FOLLOW_NOT_ALLOWED</code>.  </p>
-<p>Pagination: <code>limit</code> default 20, max 50; <code>offset</code> default 0.</p>
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
+<p>Non-advertiser follow → <strong>403</strong> <code>FOLLOW_NOT_ALLOWED</code>.<br />
+Pagination: <code>limit</code> default 20, max 50; <code>offset</code> default 0.</p>
 <hr />
 <h2>7. Advertiser posts (new)</h2>
 <p>All require JWT + <code>isAdvertiser</code>.</p>
 <h3>Create draft → patch → license → media → publish</h3>
-<pre><code># 1) Draft
+<pre><code class="language-bash"># 1) Draft
 curl -X POST http://localhost:3001/posts \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # 2) Patch fields
 curl -X PATCH http://localhost:3001/posts/POST_ID \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"goal\":\"REACH\",\"hasLicense\":true,\"licenseNumber\":\"512345356\",\"licenseIdType\":\"NATIONAL_ID\",\"propertyType\":\"villa\",\"adType\":\"sale\",\"cityId\":\"CITY_UUID\",\"street\":\"King Fahd Rd\",\"district\":\"Al-Worood\",\"areaSqm\":320,\"price\":1500000,\"propertyUse\":\"residential\",\"description\":\"Villa with garden in Riyadh\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;goal\&quot;:\&quot;REACH\&quot;,\&quot;hasLicense\&quot;:true,\&quot;licenseNumber\&quot;:\&quot;512345356\&quot;,\&quot;licenseIdType\&quot;:\&quot;NATIONAL_ID\&quot;,\&quot;propertyType\&quot;:\&quot;villa\&quot;,\&quot;adType\&quot;:\&quot;sale\&quot;,\&quot;cityId\&quot;:\&quot;CITY_UUID\&quot;,\&quot;street\&quot;:\&quot;King Fahd Rd\&quot;,\&quot;district\&quot;:\&quot;Al-Worood\&quot;,\&quot;areaSqm\&quot;:320,\&quot;price\&quot;:1500000,\&quot;propertyUse\&quot;:\&quot;residential\&quot;,\&quot;description\&quot;:\&quot;Villa with garden in Riyadh\&quot;}&quot;
 
 # 3) Validate license
 curl -X POST http://localhost:3001/posts/POST_ID/license/validate \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"licenseNumber\":\"512345356\",\"licenseIdType\":\"NATIONAL_ID\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;licenseNumber\&quot;:\&quot;512345356\&quot;,\&quot;licenseIdType\&quot;:\&quot;NATIONAL_ID\&quot;}&quot;
 
 # 4) Upload media (multipart)
 curl -X POST http://localhost:3001/posts/POST_ID/media \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -F "file=@./cover.jpg"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -F &quot;file=@./cover.jpg&quot;
 
 # 5) Publish
 curl -X POST http://localhost:3001/posts/POST_ID/publish \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
 <h3>Other post routes</h3>
-<pre><code>curl http://localhost:3001/posts/me -H "Authorization: Bearer ACCESS_TOKEN"
-curl http://localhost:3001/posts/POST_ID -H "Authorization: Bearer ACCESS_TOKEN"
+<pre><code class="language-bash">curl http://localhost:3001/posts/me -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl http://localhost:3001/posts/POST_ID -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 curl -X DELETE http://localhost:3001/posts/POST_ID/media/MEDIA_ID \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 curl -X POST http://localhost:3001/posts/POST_ID/files \
-  -H "Authorization: Bearer ACCESS_TOKEN" -F "file=@./deed.pdf"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; -F &quot;file=@./deed.pdf&quot;
 curl -X DELETE http://localhost:3001/posts/POST_ID/files/FILE_ID \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
 <p><strong>Key fields:</strong> <code>goal</code> (<code>REACH</code>|<code>MAP</code>|<code>BROKERS</code>), license, <code>propertyType</code>, <code>adType</code>, <code>cityId</code>, location, <code>areaSqm</code>, <code>price</code>, rooms/services, <code>description</code>, <code>coverMediaId</code>.</p>
 <p><strong>Common errors:</strong> <code>POST_ADVERTISER_ONLY</code>, <code>POST_NOT_DRAFT</code>, <code>POST_FIELDS_REQUIRED</code>, <code>POST_LICENSE_INVALID</code>, <code>POST_DESCRIPTION_REQUIRED</code>, <code>POST_MEDIA_*</code>.</p>
 <hr />
 <h2>8. Search &amp; listing feed (new)</h2>
 <p>Routing:</p>
-<p><strong>1.</strong> <strong>Keyed</strong> (<code>cityId</code> / <code>advertiserId</code> / <code>type</code>) → store (Scylla → Postgres)  </p>
-<p><strong>2.</strong> <strong>Free text</strong> → OpenSearch → hydrate store → Postgres fallback  </p>
-<p><strong>3.</strong> Unified <code>/search?q=</code> also returns users + cities  </p>
+<ol>
+<li><strong>Filter / tags / purpose</strong> → Postgres (purpose maps to <code>post.adType</code>; OpenSearch until reindex)  </li>
+<li><strong>Advertiser keyed</strong> (<code>advertiserId</code> only) → store (Scylla → Postgres)  </li>
+<li><strong>Free text</strong> → OpenSearch → hydrate store → Postgres fallback  </li>
+<li>Unified <code>/search?q=</code> also returns users + cities  </li>
+</ol>
 <h3>Unified</h3>
-<pre><code>curl "http://localhost:3001/search?q="
-curl "http://localhost:3001/search?q=Riyadh&amp;limit=20&amp;offset=0"
-curl "http://localhost:3001/search?q=garden"</code></pre>
+<pre><code class="language-bash">curl &quot;http://localhost:3001/search?q=&quot;
+curl &quot;http://localhost:3001/search?q=Riyadh&amp;limit=20&amp;offset=0&quot;
+curl &quot;http://localhost:3001/search?q=garden&quot;
+</code></pre>
 <p><strong>Shape</strong></p>
-<pre><code>{
-  "users": [{ "id": "uuid", "username": "...", "isAdvertiser": true }],
-  "usersTotal": 0,
-  "cities": [],
-  "videos": [],
-  "totalVideos": 0
-}</code></pre>
+<pre><code class="language-json">{
+  &quot;users&quot;: [{ &quot;id&quot;: &quot;uuid&quot;, &quot;username&quot;: &quot;...&quot;, &quot;isAdvertiser&quot;: true }],
+  &quot;usersTotal&quot;: 0,
+  &quot;cities&quot;: [],
+  &quot;videos&quot;: [],
+  &quot;totalVideos&quot;: 0
+}
+</code></pre>
 <h3>Cities autocomplete</h3>
-<pre><code>curl "http://localhost:3001/search/cities?q=Riy"</code></pre>
-<h3>Keyed videos</h3>
-<pre><code>curl "http://localhost:3001/search/videos?cityId=CITY_UUID&amp;type=villa&amp;limit=20"
-curl "http://localhost:3001/search/videos?advertiserId=USER_UUID"</code></pre>
+<pre><code class="language-bash">curl &quot;http://localhost:3001/search/cities?q=Riy&quot;
+</code></pre>
+<h3>Videos (purpose required with type/city/price)</h3>
+<pre><code class="language-bash">curl &quot;http://localhost:3001/search/videos?purpose=BUY&amp;cityId=CITY_UUID&amp;type=villa&amp;minPrice=1000000&amp;maxPrice=2000000&amp;limit=20&quot;
+curl &quot;http://localhost:3001/search/videos?purpose=RENT&amp;type=apartment&quot;
+curl &quot;http://localhost:3001/search/videos?advertiserId=USER_UUID&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FILTER_PURPOSE_REQUIRED</code></td>
+<td>type/city/price without <code>purpose</code></td>
+</tr>
+<tr>
+<td><code>FILTER_PURPOSE_INVALID</code></td>
+<td>not <code>RENT</code>/<code>BUY</code></td>
+</tr>
+<tr>
+<td><code>FILTER_PRICE_INVALID</code></td>
+<td>bad range / negative</td>
+</tr>
+</tbody>
+</table>
 <h3>Detail</h3>
-<pre><code>curl http://localhost:3001/search/videos/VIDEO_OR_POST_ID</code></pre>
+<pre><code class="language-bash">curl http://localhost:3001/search/videos/VIDEO_OR_POST_ID
+</code></pre>
 <p><strong>Card / feed item (engagement fields included)</strong></p>
-<pre><code>{
-  "videoId": "uuid",
-  "postId": "uuid",
-  "title": "...",
-  "thumbnailUrl": "/uploads/...",
-  "cityId": "uuid",
-  "city": "Riyadh",
-  "cityAr": "الرياض",
-  "district": "Al-Worood",
-  "price": 1500000,
-  "propertyType": "villa",
-  "advertiserId": "uuid",
-  "advertiserUsername": "user-1234",
-  "likeCount": 12,
-  "commentCount": 3
-}</code></pre>
-<p>Detail also includes <code>description</code>, <code>media[]</code>, <code>publishedAt</code>, <code>status</code>.  </p>
-<p>Inactive listings → <strong>404</strong> <code>POST_NOT_FOUND</code>.</p>
+<pre><code class="language-json">{
+  &quot;videoId&quot;: &quot;uuid&quot;,
+  &quot;postId&quot;: &quot;uuid&quot;,
+  &quot;title&quot;: &quot;...&quot;,
+  &quot;thumbnailUrl&quot;: &quot;/uploads/...&quot;,
+  &quot;cityId&quot;: &quot;uuid&quot;,
+  &quot;city&quot;: &quot;Riyadh&quot;,
+  &quot;cityAr&quot;: &quot;الرياض&quot;,
+  &quot;district&quot;: &quot;Al-Worood&quot;,
+  &quot;price&quot;: 1500000,
+  &quot;propertyType&quot;: &quot;villa&quot;,
+  &quot;advertiserId&quot;: &quot;uuid&quot;,
+  &quot;advertiserUsername&quot;: &quot;user-1234&quot;,
+  &quot;likeCount&quot;: 12,
+  &quot;commentCount&quot;: 3,
+  &quot;tags&quot;: [],
+  &quot;purpose&quot;: &quot;BUY&quot;
+}
+</code></pre>
+<p>Detail also includes <code>description</code>, <code>media[]</code>, <code>publishedAt</code>, <code>status</code>.<br />
+Inactive listings → <strong>404</strong> <code>POST_NOT_FOUND</code>.</p>
+<hr />
+<h2>8b. Search by Tags (new · sp3)</h2>
+<pre><code class="language-bash"># Tag suggest
+curl &quot;http://localhost:3001/search/tags?q=vil&quot;
+
+# Set tags on draft (max 10)
+curl -X PATCH http://localhost:3001/posts/POST_ID/tags \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;tags\&quot;:[\&quot;Villa\&quot;,\&quot;Garden\&quot;,\&quot;Pool\&quot;]}&quot;
+
+# Search ANY / ALL
+curl &quot;http://localhost:3001/search/videos?tags=villa,garden&amp;tagMode=ANY&amp;sort=newest&quot;
+curl &quot;http://localhost:3001/search/videos?purpose=BUY&amp;tags=villa&amp;tagMode=ALL&amp;cityId=CITY_UUID&amp;minPrice=1000000&amp;maxPrice=2000000&quot;
+</code></pre>
+<p>Response includes <code>tags</code> chips, <code>tagMode</code>, <code>sort</code>. Combining tags with city/price requires <code>purpose</code>.</p>
+<hr />
+<h2>8c. Timeline — TikTok feed (new · sp2)</h2>
+<pre><code class="language-bash"># Filter modal catalog (guest OK)
+curl http://localhost:3001/timeline/filters
+
+# Public tab (guest OK)
+curl &quot;http://localhost:3001/timeline?tab=public&amp;limit=10&amp;offset=0&quot;
+curl &quot;http://localhost:3001/timeline/public&quot;
+
+# Following tab (JWT)
+curl &quot;http://localhost:3001/timeline?tab=following&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+curl &quot;http://localhost:3001/timeline/following&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+
+# With Rent/Buy filters
+curl &quot;http://localhost:3001/timeline?purpose=RENT&amp;type=apartment&amp;cityId=CITY_UUID&amp;minPrice=1000&amp;maxPrice=5000&quot;
+</code></pre>
+<p><strong>Page shape:</strong> <code>items[]</code>, <code>hasMore</code>, <code>nextOffset</code>, <code>preloadAt</code> (7), <code>pageSizeHint</code> (10), <code>filters</code> echo for chips, bilingual <code>empty</code> when no results.</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TIMELINE_TAB_INVALID</code></td>
+<td>bad tab</td>
+</tr>
+<tr>
+<td><code>TIMELINE_LOGIN_REQUIRED</code></td>
+<td>following without JWT</td>
+</tr>
+<tr>
+<td><code>FILTER_PURPOSE_REQUIRED</code></td>
+<td>optional filters without purpose</td>
+</tr>
+</tbody>
+</table>
+<p>Filter persistence is <strong>client-side</strong> until cleared.</p>
+<hr />
+<h2>8d. Filter Rent / Buy (new · sp2)</h2>
+<p>Purpose maps to stored <code>adType</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Purpose</th>
+<th><code>adType</code> values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RENT</code></td>
+<td><code>rent</code>, <code>for_rent</code>, <code>for-rent</code></td>
+</tr>
+<tr>
+<td><code>BUY</code></td>
+<td><code>sale</code>, <code>buy</code>, <code>sell</code>, <code>for_sale</code>, <code>for-sale</code></td>
+</tr>
+</tbody>
+</table>
+<p>Optional: <code>type</code> (<code>apartment|villa|studio|land|commercial</code>), <code>cityId</code>, <code>minPrice</code>, <code>maxPrice</code>.</p>
+<pre><code class="language-bash">curl http://localhost:3001/timeline/filters
+curl &quot;http://localhost:3001/timeline?purpose=BUY&amp;type=villa&quot;
+curl &quot;http://localhost:3001/search/videos?purpose=RENT&amp;type=apartment&amp;cityId=CITY_UUID&quot;
+</code></pre>
+<p>Empty results → localized empty (<code>No listings found for your criteria</code> / Arabic).</p>
 <hr />
 <h2>9. Video comments (new)</h2>
 <p><code>videoId</code> = published post UUID. Replies are <strong>one level only</strong> (reply-to-reply → <code>COMMENT_REPLY_DEPTH</code>).</p>
-<pre><code># List (guest OK; JWT fills myReaction)
-curl "http://localhost:3001/videos/VIDEO_ID/comments?limit=20&amp;offset=0"
+<pre><code class="language-bash"># List (guest OK; JWT fills myReaction)
+curl &quot;http://localhost:3001/videos/VIDEO_ID/comments?limit=20&amp;offset=0&quot;
 
 # Create root
 curl -X POST http://localhost:3001/videos/VIDEO_ID/comments \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"body\":\"Nice listing\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;body\&quot;:\&quot;Nice listing\&quot;}&quot;
 
 # Reply
 curl -X POST http://localhost:3001/videos/VIDEO_ID/comments \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"body\":\"Thanks!\",\"parentId\":\"COMMENT_ID\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;body\&quot;:\&quot;Thanks!\&quot;,\&quot;parentId\&quot;:\&quot;COMMENT_ID\&quot;}&quot;
 
 # Reaction
 curl -X PUT http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID/reactions \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"type\":\"LOVE\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;type\&quot;:\&quot;LOVE\&quot;}&quot;
 
 # Clear reaction
 curl -X DELETE http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID/reactions \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # Soft-delete own comment
 curl -X DELETE http://localhost:3001/videos/VIDEO_ID/comments/COMMENT_ID \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
 <p><strong>Reaction types:</strong> <code>LIKE</code> | <code>LOVE</code> | <code>LAUGH</code> | <code>WOW</code> | <code>SAD</code></p>
 <p><strong>List item shape</strong></p>
-<pre><code>{
-  "id": "uuid",
-  "videoId": "uuid",
-  "parentId": null,
-  "body": "...",
-  "createdAt": "...",
-  "author": {
-    "id": "uuid",
-    "username": "...",
-    "displayName": null,
-    "photoUrl": null,
-    "isDeleted": false
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;uuid&quot;,
+  &quot;videoId&quot;: &quot;uuid&quot;,
+  &quot;parentId&quot;: null,
+  &quot;body&quot;: &quot;...&quot;,
+  &quot;createdAt&quot;: &quot;...&quot;,
+  &quot;author&quot;: {
+    &quot;id&quot;: &quot;uuid&quot;,
+    &quot;username&quot;: &quot;...&quot;,
+    &quot;displayName&quot;: null,
+    &quot;photoUrl&quot;: null,
+    &quot;isDeleted&quot;: false
   },
-  "replyCount": 1,
-  "reactionCounts": { "LIKE": 0, "LOVE": 1, "LAUGH": 0, "WOW": 0, "SAD": 0 },
-  "myReaction": "LOVE",
-  "replies": []
-}</code></pre>
+  &quot;replyCount&quot;: 1,
+  &quot;reactionCounts&quot;: { &quot;LIKE&quot;: 0, &quot;LOVE&quot;: 1, &quot;LAUGH&quot;: 0, &quot;WOW&quot;: 0, &quot;SAD&quot;: 0 },
+  &quot;myReaction&quot;: &quot;LOVE&quot;,
+  &quot;replies&quot;: []
+}
+</code></pre>
 <p>Inactive authors show as <code>Deleted User</code> / <code>Deleted Advertiser</code> with <code>isDeleted: true</code>.</p>
-<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>COMMENT_EMPTY</code> blank body</td></tr><tr><td><code>COMMENT_TOO_LONG</code> &gt;500</td></tr><tr><td><code>COMMENT_PROFANITY</code> blocked words</td></tr><tr><td><code>COMMENT_REPLY_DEPTH</code> reply to a reply</td></tr><tr><td><code>COMMENT_RATE_LIMITED</code> &gt;10 creates / min</td></tr><tr><td><code>COMMENT_FORBIDDEN</code> delete not owner</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>COMMENT_EMPTY</code></td>
+<td>blank body</td>
+</tr>
+<tr>
+<td><code>COMMENT_TOO_LONG</code></td>
+<td>&gt;500</td>
+</tr>
+<tr>
+<td><code>COMMENT_PROFANITY</code></td>
+<td>blocked words</td>
+</tr>
+<tr>
+<td><code>COMMENT_REPLY_DEPTH</code></td>
+<td>reply to a reply</td>
+</tr>
+<tr>
+<td><code>COMMENT_RATE_LIMITED</code></td>
+<td>&gt;10 creates / min</td>
+</tr>
+<tr>
+<td><code>COMMENT_FORBIDDEN</code></td>
+<td>delete not owner</td>
+</tr>
+</tbody>
+</table>
 <p>Engagement is dual-written to Scylla when configured; Postgres remains canonical.</p>
 <hr />
 <h2>10. Video likes (new)</h2>
-<pre><code># Status (guest → liked:false)
+<pre><code class="language-bash"># Status (guest → liked:false)
 curl http://localhost:3001/videos/VIDEO_ID/likes
 
 # Like (idempotent)
 curl -X POST http://localhost:3001/videos/VIDEO_ID/likes \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # Unlike
 curl -X DELETE http://localhost:3001/videos/VIDEO_ID/likes \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # Toggle
 curl -X PUT http://localhost:3001/videos/VIDEO_ID/likes/toggle \
-  -H "Authorization: Bearer ACCESS_TOKEN"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # Liked tab
-curl "http://localhost:3001/videos/liked?limit=20&amp;offset=0" \
-  -H "Authorization: Bearer ACCESS_TOKEN"</code></pre>
-<p><strong>Status / mutate response:</strong> <code>{ "videoId", "liked", "likeCount" }</code>  </p>
-<p><strong>Rate limit:</strong> <code>LIKE_RATE_LIMITED</code> (30 creates / min).</p>
+curl &quot;http://localhost:3001/videos/liked?limit=20&amp;offset=0&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
+</code></pre>
+<p><strong>Status / mutate response:</strong> <code>{ "videoId", "liked", "likeCount" }</code><br />
+<strong>Rate limit:</strong> <code>LIKE_RATE_LIMITED</code> (30 creates / min).</p>
 <hr />
-<h2>11. Report video (new)</h2>
-<pre><code>curl http://localhost:3001/videos/report-categories
+<h2>11. Report video + My Reports (new · sp3)</h2>
+<pre><code class="language-bash">curl http://localhost:3001/videos/report-categories
 
 curl -X POST http://localhost:3001/videos/VIDEO_ID/reports \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"category\":\"INAPPROPRIATE\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;category\&quot;:\&quot;INAPPROPRIATE\&quot;}&quot;
 
 # OTHER requires message
 curl -X POST http://localhost:3001/videos/VIDEO_ID/reports \
-  -H "Authorization: Bearer ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"category\":\"OTHER\",\"message\":\"Misleading price\"}"
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;category\&quot;:\&quot;OTHER\&quot;,\&quot;message\&quot;:\&quot;Misleading price\&quot;}&quot;
+
+# My Reports (Settings) — JWT
+curl &quot;http://localhost:3001/videos/reports/me?limit=20&amp;offset=0&quot; \
+  -H &quot;Authorization: Bearer ACCESS_TOKEN&quot;
 
 # Admin queue
-curl "http://localhost:3001/admin/video-reports?limit=50&amp;offset=0" \
-  -H "x-admin-key: metr-dev-admin-key"</code></pre>
-<p><strong>Categories:</strong> <code>SPAM_MISLEADING</code> · <code>INAPPROPRIATE</code> · <code>FRAUD_SCAM</code> · <code>OTHER</code></p>
-<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>REPORT_OTHER_DETAILS_REQUIRED</code> OTHER without message</td></tr><tr><td><code>REPORT_ALREADY_EXISTS</code> duplicate for same user/video</td></tr><tr><td><code>REPORT_RATE_LIMITED</code> &gt;5 / min</td></tr></tbody></table>
+curl &quot;http://localhost:3001/admin/video-reports?limit=50&amp;offset=0&quot; \
+  -H &quot;x-admin-key: metr-dev-admin-key&quot;
+</code></pre>
+<p><strong>Categories:</strong> <code>SPAM_MISLEADING</code> · <code>INAPPROPRIATE</code> · <code>FRAUD_SCAM</code> · <code>OTHER</code><br />
+<strong>My Reports status:</strong> <code>PENDING</code> | <code>RESOLVED</code> (and related admin states).</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REPORT_OTHER_DETAILS_REQUIRED</code></td>
+<td>OTHER without message</td>
+</tr>
+<tr>
+<td><code>REPORT_ALREADY_EXISTS</code></td>
+<td>duplicate for same user/video</td>
+</tr>
+<tr>
+<td><code>REPORT_RATE_LIMITED</code></td>
+<td>&gt;5 / min</td>
+</tr>
+</tbody>
+</table>
 <p>Success thank-you is bilingual in <code>message.en</code> / <code>message.ar</code>.</p>
 <hr />
 <h2>12. Public CMS (old)</h2>
-<pre><code>curl http://localhost:3001/about
+<pre><code class="language-bash">curl http://localhost:3001/about
 curl http://localhost:3001/help
 curl http://localhost:3001/version
-curl http://localhost:3001/languages</code></pre>
+curl http://localhost:3001/languages
+</code></pre>
 <p>Language <strong>choice is device-local</strong> — catalog only from API.</p>
 <hr />
 <h2>13. Contact Us &amp; guest account recovery (old)</h2>
 <p>Recovery is <strong>manual support intake</strong>. OTP proves phone ownership; ticket type <code>ACCOUNT_RECOVERY</code>. Restore is still <strong>admin</strong> on user-service.</p>
-<pre><code>curl http://localhost:3001/contact/types
+<pre><code class="language-bash">curl http://localhost:3001/contact/types
 
 curl -X POST http://localhost:3001/contact/recovery/otp/start \
-  -H "Content-Type: application/json" \
-  -d "{\"phone\":\"+96651234567\"}"
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;phone\&quot;:\&quot;+96651234567\&quot;}&quot;
 
 curl -X POST http://localhost:3001/contact/recovery/otp/verify \
-  -H "Content-Type: application/json" \
-  -d "{\"sessionId\":\"SESSION_ID\",\"code\":\"123456\"}"
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;code\&quot;:\&quot;123456\&quot;}&quot;
 
 curl -X POST http://localhost:3001/contact/recovery/otp/resend \
-  -H "Content-Type: application/json" \
-  -d "{\"sessionId\":\"SESSION_ID\"}"
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;}&quot;
 
 curl -X POST http://localhost:3001/contact \
-  -H "Content-Type: application/json" \
-  -d "{\"type\":\"ACCOUNT_RECOVERY\",\"phone\":\"+96651234567\",\"sessionId\":\"SESSION_ID\",\"message\":\"I deleted my account by mistake and want it back please.\",\"acceptedPrivacy\":true}"</code></pre>
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;type\&quot;:\&quot;ACCOUNT_RECOVERY\&quot;,\&quot;phone\&quot;:\&quot;+96651234567\&quot;,\&quot;sessionId\&quot;:\&quot;SESSION_ID\&quot;,\&quot;message\&quot;:\&quot;I deleted my account by mistake and want it back please.\&quot;,\&quot;acceptedPrivacy\&quot;:true}&quot;
+</code></pre>
 <p><strong>201</strong> <code>{ id, message: {en,ar}, followUp: {en,ar} }</code></p>
-<table><thead><tr><th>Error When</th></tr></thead><tbody><tr><td><code>RECOVERY_OTP_REQUIRED</code> missing session</td></tr><tr><td><code>RECOVERY_OTP_NOT_VERIFIED</code> not verified / phone mismatch</td></tr><tr><td><code>CONTACT_RATE_LIMITED</code> &gt;3 / 15 min</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RECOVERY_OTP_REQUIRED</code></td>
+<td>missing session</td>
+</tr>
+<tr>
+<td><code>RECOVERY_OTP_NOT_VERIFIED</code></td>
+<td>not verified / phone mismatch</td>
+</tr>
+<tr>
+<td><code>CONTACT_RATE_LIMITED</code></td>
+<td>&gt;3 / 15 min</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2>14. Admin CMS (old)</h2>
 <p>All require <code>x-admin-key</code>. Pattern: <code>GET /</code> · <code>GET /:id</code> · <code>POST /</code> · <code>PATCH /:id</code> · <code>DELETE /:id</code></p>
-<table><thead><tr><th>Prefix Resource</th></tr></thead><tbody><tr><td><code>/admin/about</code> About pages</td></tr><tr><td><code>/admin/help-pages</code> Help page shells</td></tr><tr><td><code>/admin/help-categories</code> Categories</td></tr><tr><td><code>/admin/help-items</code> Q&amp;A items</td></tr><tr><td><code>/admin/versions</code> App versions</td></tr><tr><td><code>/admin/language-pages</code> Language page chrome</td></tr><tr><td><code>/admin/languages</code> Language options</td></tr><tr><td><code>/admin/contact-types</code> Contact type codes</td></tr></tbody></table>
-<pre><code>curl http://localhost:3001/admin/about -H "x-admin-key: metr-dev-admin-key"</code></pre>
+<table>
+<thead>
+<tr>
+<th>Prefix</th>
+<th>Resource</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/admin/about</code></td>
+<td>About pages</td>
+</tr>
+<tr>
+<td><code>/admin/help-pages</code></td>
+<td>Help page shells</td>
+</tr>
+<tr>
+<td><code>/admin/help-categories</code></td>
+<td>Categories</td>
+</tr>
+<tr>
+<td><code>/admin/help-items</code></td>
+<td>Q&amp;A items</td>
+</tr>
+<tr>
+<td><code>/admin/versions</code></td>
+<td>App versions</td>
+</tr>
+<tr>
+<td><code>/admin/language-pages</code></td>
+<td>Language page chrome</td>
+</tr>
+<tr>
+<td><code>/admin/languages</code></td>
+<td>Language options</td>
+</tr>
+<tr>
+<td><code>/admin/contact-types</code></td>
+<td>Contact type codes</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">curl http://localhost:3001/admin/about -H &quot;x-admin-key: metr-dev-admin-key&quot;
+</code></pre>
 <hr />
 <h2>15. Local smoke / QA</h2>
-<table><thead><tr><th>Script Covers</th></tr></thead><tbody><tr><td><code>user-service/scripts/auth-isactive-smoke.ps1</code> Soft-delete login UX</td></tr><tr><td><code>content-service/scripts/comments-reports-smoke.ps1</code> Comments + reports</td></tr><tr><td><code>content-service/scripts/extensive-smoke.ps1</code> Publish + search routing</td></tr><tr><td><code>content-service/scripts/full-local-smoke.ps1</code> End-to-end all new features</td></tr></tbody></table>
-<p>Unit tests: <code>user-service</code> 46 · <code>content-service</code> 73 (as of 19 Nov 2026 local run).</p>
-<p><strong>Note:</strong> With empty Scylla <code>CONTACT_POINTS</code>, engagement sync no-ops; Postgres is still correct for API responses.</p>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>user-service/scripts/auth-isactive-smoke.ps1</code></td>
+<td>Soft-delete login UX</td>
+</tr>
+<tr>
+<td><code>user-service/scripts/account-management-smoke.ps1</code></td>
+<td>Change mobile + delete warning</td>
+</tr>
+<tr>
+<td><code>content-service/scripts/comments-reports-smoke.ps1</code></td>
+<td>Comments + reports</td>
+</tr>
+<tr>
+<td><code>content-service/scripts/tags-search-smoke.ps1</code></td>
+<td>Tags suggest / ANY / ALL</td>
+</tr>
+<tr>
+<td><code>content-service/scripts/filter-purpose-smoke.ps1</code></td>
+<td>Rent/Buy timeline + search filters</td>
+</tr>
+<tr>
+<td><code>content-service/scripts/extensive-smoke.ps1</code></td>
+<td>Publish + search routing</td>
+</tr>
+<tr>
+<td><code>content-service/scripts/full-local-smoke.ps1</code></td>
+<td>End-to-end core features</td>
+</tr>
+</tbody>
+</table>
+<p>Unit tests (30 Nov 2026): <code>user-service</code> <strong>52</strong> · <code>content-service</code> <strong>88</strong> — all smoke scripts <strong>PASS</strong>.</p>
+<p><strong>Note:</strong> With empty Scylla <code>CONTACT_POINTS</code>, engagement sync no-ops; Postgres is still correct for API responses. OpenSearch DNS failure falls back to Postgres text index.</p>
 <hr />
 <h2>16. Not implemented (do not call)</h2>
-<ul><li>Public upgrade-to-advertiser API  </li><li>Automated restore from recovery ticket  </li><li>Following <strong>posts</strong> feed  </li><li>Change-mobile / CAPTCHA  </li><li>Tags search (ticket discussed, not built)</li></ul>
+<ul>
+<li>Public upgrade-to-advertiser API (<code>isAdvertiser</code> is DB/admin for now)  </li>
+<li>Automated restore from recovery ticket (admin restore only)  </li>
+<li>Following <strong>posts</strong> feed (Following <strong>timeline</strong> tab exists)  </li>
+<li>Change-mobile <strong>CAPTCHA</strong> (OTP change-mobile is live)</li>
+</ul>
 <hr />
 <h2>17. Related files</h2>
-<table><thead><tr><th>File Purpose</th></tr></thead><tbody><tr><td><code>docs/Metr-API-Routes.json</code> Machine-readable old/new/changed routes</td></tr><tr><td><code>docs/Metr-Application-Features.pdf</code> This guide (printable)</td></tr><tr><td><code>docs/Metr-Frontend-API-Guide.md</code> Earlier frontend contract (Sep 2026)</td></tr><tr><td><code>docs/Metr-Soft-Delete-Account-Guide.md</code> Soft-delete deep dive</td></tr><tr><td><code>docs/Metr-Recent-Changes.md</code> Oct 2026 delta note</td></tr><tr><td><code>postman/Metr-API.postman_collection.json</code> Postman collection</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docs/Metr-API-Routes.json</code></td>
+<td>Machine-readable old/new/changed routes</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Application-Features.md</code> / <code>.html</code> / <code>.pdf</code></td>
+<td>This guide</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Frontend-API-Guide.md</code></td>
+<td>Earlier frontend contract (Sep 2026)</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Soft-Delete-Account-Guide.md</code></td>
+<td>Soft-delete deep dive</td>
+</tr>
+<tr>
+<td><code>docs/Metr-Recent-Changes.md</code></td>
+<td>Oct 2026 delta note</td>
+</tr>
+<tr>
+<td><code>postman/Metr-API.postman_collection.json</code></td>
+<td>Postman collection (all routes)</td>
+</tr>
+</tbody>
+</table>
 <hr />
-<p>*End of Metr Application Features — 19 November 2026*</p>
+<p><em>End of Metr Application Features — 30 November 2026</em></p>
 </body></html>

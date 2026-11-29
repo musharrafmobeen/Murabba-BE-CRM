@@ -23,6 +23,10 @@
     "en": "This account is already registered.",
     "ar": "هذا الحساب مسجّل بالفعل."
   },
+  "PHONE_UNCHANGED": {
+    "en": "Enter a different mobile number from your current one.",
+    "ar": "أدخل رقم جوال مختلفاً عن رقمك الحالي."
+  },
   "TERMS_REQUIRED": {
     "en": "You must accept the terms and policies.",
     "ar": "يجب الموافقة على الشروط والسياسات."
