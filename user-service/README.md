@@ -25,13 +25,6 @@ Profile photos are written under `UPLOAD_DIR` (default `uploads/profiles/`) and 
 
 Only advertisers (`isAdvertiser: true`) can be followed, appear in search/suggestions, and show a Followers list. Normal users always have `followersCount: 0`. Following lists only include advertisers. The following **posts** feed is not in this service.
 
-## Frontend integration
-
-Give this to the frontend (and their AI):
-
-- [docs/Metr-User-Service-Frontend-API-Guide.pdf](docs/Metr-User-Service-Frontend-API-Guide.pdf) — printable contract
-- [docs/Metr-User-Service-Frontend-API-Guide.md](docs/Metr-User-Service-Frontend-API-Guide.md) — same content, easier for AI tools to ingest
-
 ## Routes
 
 | Method | Path | Description |
