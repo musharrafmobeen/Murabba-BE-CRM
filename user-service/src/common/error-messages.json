@@ -7,10 +7,6 @@
     "en": "This username is already taken.",
     "ar": "اسم المستخدم مستخدم بالفعل."
   },
-  "PHONE_INVALID": {
-    "en": "Phone number must be in E.164 format.",
-    "ar": "يجب أن يكون رقم الجوال بتنسيق E.164."
-  },
   "PHONE_NOT_REGISTERED": {
     "en": "This account is not previously registered.",
     "ar": "هذا الحساب غير مسجّل مسبقاً."
@@ -94,5 +90,13 @@
   "ADMIN_UNAUTHORIZED": {
     "en": "Admin access is required.",
     "ar": "يلزم صلاحية المشرف."
+  },
+  "DEAL_LOGIN_REQUIRED": {
+    "en": "Please log in to access contact details",
+    "ar": "الرجاء تسجيل الدخول للوصول إلى بيانات التواصل"
+  },
+  "DEAL_CONTACT_UNAVAILABLE": {
+    "en": "Contact info unavailable",
+    "ar": "معلومات التواصل غير متاحة"
   }
 }

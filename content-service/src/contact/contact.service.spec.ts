@@ -22,10 +22,20 @@ describe('ContactService', () => {
     consumeVerified: vi.fn(),
   };
 
+  const captcha = {
+    issue: vi.fn(() => ({
+      captchaId: 'tok',
+      question: { en: 'What is 1 + 2?', ar: '؟' },
+      expiresAt: new Date().toISOString(),
+    })),
+    verify: vi.fn(),
+  };
+
   const service = new ContactService(
     submissions as never,
     typesRepo as never,
     recoveryOtp as never,
+    captcha as never,
   );
 
   beforeEach(() => {
@@ -67,16 +77,33 @@ describe('ContactService', () => {
     type: 'ACCOUNT_ISSUE',
     message: 'I cannot sign in with my phone number today.',
     acceptedPrivacy: true,
+    captchaId: 'tok',
+    captchaAnswer: '3',
   };
 
-  it('stores a valid submission', async () => {
+  it('stores a valid guest submission with captcha', async () => {
     const result = await service.create(valid);
 
     expect(result.id).toBe('ticket-1');
     expect(result.message.en).toContain('Thank you');
-    expect(result.message.ar.length).toBeGreaterThan(0);
-    expect(submissions.save).toHaveBeenCalled();
-    expect(recoveryOtp.consumeVerified).not.toHaveBeenCalled();
+    expect(captcha.verify).toHaveBeenCalledWith('tok', '3');
+    expect(submissions.save).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: null }),
+    );
+  });
+
+  it('skips captcha and stores userId when logged in', async () => {
+    await service.create(
+      { ...valid, name: 'Ada', captchaId: undefined, captchaAnswer: undefined },
+      { id: 'user-9' } as never,
+    );
+    expect(captcha.verify).not.toHaveBeenCalled();
+    expect(submissions.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-9',
+        name: 'Ada',
+      }),
+    );
   });
 
   it('requires phone or email', async () => {
@@ -138,7 +165,7 @@ describe('ContactService', () => {
     expect(typesRepo.save).toHaveBeenCalled();
   });
 
-  it('submits account recovery after OTP consume', async () => {
+  it('submits account recovery after OTP consume without captcha', async () => {
     const result = await service.create({
       type: 'ACCOUNT_RECOVERY',
       phone: '+96651234567',
@@ -148,6 +175,7 @@ describe('ContactService', () => {
     });
 
     expect(result.id).toBe('ticket-1');
+    expect(captcha.verify).not.toHaveBeenCalled();
     expect(recoveryOtp.consumeVerified).toHaveBeenCalledWith(
       '3fa85f64-5717-4562-b3fc-2c963f66afa6',
       '+96651234567',
@@ -172,6 +200,12 @@ describe('ContactService', () => {
     ).rejects.toMatchObject({
       response: { error: ErrorCode.CONTACT_PHONE_REQUIRED },
     });
+  });
+
+  it('issues captcha challenge', () => {
+    const issued = service.issueCaptcha();
+    expect(issued.captchaId).toBe('tok');
+    expect(captcha.issue).toHaveBeenCalled();
   });
 });
 

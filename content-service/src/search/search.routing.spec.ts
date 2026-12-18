@@ -38,8 +38,8 @@ const sampleDoc = (overrides: Partial<VideoDocument> = {}): VideoDocument => ({
 
 describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
   const cities = {
-    autocomplete: vi.fn(async () => []),
-    resolveSearchCities: vi.fn(async () => []),
+    autocomplete: vi.fn(async (): Promise<unknown[]> => []),
+    resolveSearchCities: vi.fn(async (): Promise<unknown[]> => []),
     requireById: vi.fn(async (id: string) => ({
       id,
       nameEn: 'Riyadh',

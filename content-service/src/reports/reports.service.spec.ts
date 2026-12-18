@@ -16,10 +16,10 @@ describe('ReportsService', () => {
   };
   const posts = {
     findOne: vi.fn(),
-    find: vi.fn(async () => []),
+    find: vi.fn(async (): Promise<unknown[]> => []),
   };
   const media = {
-    find: vi.fn(async () => []),
+    find: vi.fn(async (): Promise<unknown[]> => []),
   };
   const engagement = {
     syncReport: vi.fn(async () => undefined),

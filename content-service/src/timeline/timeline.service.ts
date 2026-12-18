@@ -6,6 +6,7 @@ import { CitiesService } from '../cities/cities.service.js';
 import { AppError, ErrorCode, getCopy } from '../common/errors.js';
 import { VideoComment } from '../comments/comment.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
+import { thumbnailUrlFor } from '../posts/media-url.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { FollowLink } from './follow-link.entity.js';
@@ -13,6 +14,7 @@ import {
   PURPOSE_AD_TYPES,
   filterCatalog,
   parsePriceBound,
+  purposeFromAdType,
   requirePurposeIfFiltering,
   type Purpose,
 } from './timeline.filters.js';
@@ -286,14 +288,7 @@ export class TimelineService {
 
     return rows.map((p) => {
       const media = mediaByPost.get(p.id) ?? [];
-      let thumbnailUrl: string | null = null;
-      if (p.coverMediaId) {
-        const cover = media.find((m) => m.id === p.coverMediaId);
-        if (cover) thumbnailUrl = `/uploads/${cover.path}`;
-      }
-      if (!thumbnailUrl && media[0]) {
-        thumbnailUrl = `/uploads/${media[0].path}`;
-      }
+      const thumbnailUrl = thumbnailUrlFor(p.coverMediaId, media);
       return {
         videoId: p.id,
         postId: p.id,
@@ -322,14 +317,6 @@ export class TimelineService {
       };
     });
   }
-}
-
-function purposeFromAdType(adType: string | null): Purpose | null {
-  if (!adType) return null;
-  const v = adType.trim().toLowerCase();
-  if (PURPOSE_AD_TYPES.RENT.includes(v)) return 'RENT';
-  if (PURPOSE_AD_TYPES.BUY.includes(v)) return 'BUY';
-  return null;
 }
 
 function parseTab(raw?: string): TimelineTab {
@@ -396,9 +383,9 @@ function interleaveUnique(fresh: Post[], hot: Post[]): Post[] {
   return out;
 }
 
-function presentPage(input: {
+function presentPage<T>(input: {
   tab: TimelineTab;
-  items: unknown[];
+  items: T[];
   total: number;
   limit: number;
   offset: number;

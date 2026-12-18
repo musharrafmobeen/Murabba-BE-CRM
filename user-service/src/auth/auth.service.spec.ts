@@ -258,6 +258,7 @@ describe('AuthService', () => {
     users.markLogin.mockImplementation(async (user) => user);
 
     const result = await service.verify('session-1', '123456');
+    if (!('accessToken' in result)) throw new Error('expected login result');
     expect(result.accessToken).toBe('token');
     expect(result.isActive).toBe(true);
     expect(row.consumedAt).toBeInstanceOf(Date);
@@ -277,6 +278,7 @@ describe('AuthService', () => {
     users.isActive.mockReturnValue(true);
 
     const result = await service.verify('session-1', '123456');
+    if (!('accessToken' in result)) throw new Error('expected login result');
     expect(users.create).toHaveBeenCalledWith('Murabaa-1837', PHONE);
     expect(result.user.username).toBe('Murabaa-1837');
     expect(result.isActive).toBe(true);

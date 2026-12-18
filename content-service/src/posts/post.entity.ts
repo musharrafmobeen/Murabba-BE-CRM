@@ -65,6 +65,14 @@ export class Post {
   @Column({ type: 'varchar', nullable: true })
   street: string | null;
 
+  /** WGS84 latitude for map browsing (nullable until set). */
+  @Column({ type: 'numeric', nullable: true })
+  latitude: string | null;
+
+  /** WGS84 longitude for map browsing (nullable until set). */
+  @Column({ type: 'numeric', nullable: true })
+  longitude: string | null;
+
   @Column({ type: 'numeric', nullable: true })
   areaSqm: string | null;
 

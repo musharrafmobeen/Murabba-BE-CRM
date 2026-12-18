@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module.js';
 import { AdminContactTypeController } from './admin-contact-type.controller.js';
+import { CaptchaService } from './captcha.service.js';
 import { ContactController } from './contact.controller.js';
 import { ContactService } from './contact.service.js';
 import { ContactSubmission } from './contact-submission.entity.js';
@@ -12,6 +14,7 @@ import { RecoveryOtpService } from './recovery-otp.service.js';
 
 @Module({
   imports: [
+    AuthModule,
     TypeOrmModule.forFeature([
       ContactSubmission,
       ContactType,
@@ -21,6 +24,7 @@ import { RecoveryOtpService } from './recovery-otp.service.js';
   controllers: [ContactController, AdminContactTypeController],
   providers: [
     ContactService,
+    CaptchaService,
     RecoveryOtpService,
     {
       provide: OTP_SENDER,

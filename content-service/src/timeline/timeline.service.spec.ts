@@ -6,11 +6,11 @@ describe('TimelineService', () => {
   const posts = {
     createQueryBuilder: vi.fn(),
   };
-  const media = { find: vi.fn(async () => []) };
-  const follows = { find: vi.fn(async () => []) };
-  const likes = { find: vi.fn(async () => []) };
-  const comments = { find: vi.fn(async () => []) };
-  const users = { find: vi.fn(async () => []) };
+  const media = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  const follows = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  const likes = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  const comments = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  const users = { find: vi.fn(async (): Promise<unknown[]> => []) };
   const cities = { requireById: vi.fn(async (id: string) => ({ id })) };
 
   let service: TimelineService;

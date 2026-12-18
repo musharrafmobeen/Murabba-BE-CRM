@@ -53,6 +53,13 @@ export class User {
   @Column({ default: false })
   isAdvertiser: boolean;
 
+  /**
+   * When false, Deal contact (phone / WhatsApp) is hidden from other users.
+   * Own profile still sees phone via /auth/me.
+   */
+  @Column({ default: true })
+  contactVisible: boolean;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 

@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth-user.entity.js';
 import { City } from '../cities/city.entity.js';
 import { VideoComment } from '../comments/comment.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
+import { thumbnailUrlFor } from '../posts/media-url.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { PostTag } from '../tags/post-tag.entity.js';
@@ -127,25 +128,11 @@ export class PostgresVideoIndex implements VideoIndex {
     const advertiser = await this.users.findOne({
       where: { id: post.advertiserId },
     });
-    let thumbnailUrl: string | null = null;
-    if (post.coverMediaId) {
-      const cover = await this.media.findOne({
-        where: { id: post.coverMediaId },
-      });
-      if (cover) thumbnailUrl = `/uploads/${cover.path}`;
-    }
-    if (!thumbnailUrl) {
-      const first = await this.media.findOne({
-        where: { postId: post.id },
-        order: { sortOrder: 'ASC' },
-      });
-      if (first) thumbnailUrl = `/uploads/${first.path}`;
-    }
-
     const mediaRows = await this.media.find({
       where: { postId: post.id },
       order: { sortOrder: 'ASC' },
     });
+    const thumbnailUrl = thumbnailUrlFor(post.coverMediaId, mediaRows);
 
     const links = await this.postTags.find({
       where: { postId: post.id },

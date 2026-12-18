@@ -1,12 +1,11 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
-import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module.js';
 import { OTP_SENDER } from './../src/auth/otp.sender.js';
 
 describe('UserService (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: INestApplication;
   let lastCode = '';
   const suffix = Date.now().toString().slice(-7);
   const phone = `+1555${suffix}`;

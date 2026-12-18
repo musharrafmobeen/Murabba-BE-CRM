@@ -4,8 +4,8 @@ NestJS monorepo with two HTTP services:
 
 | Service | Folder | Default port | Responsibility |
 | --- | --- | --- | --- |
-| **User Service** | `user-service/` | `3000` | Auth (OTP), profile, follows, soft-delete, account management |
-| **Content Service** | `content-service/` | `3001` | Posts, search, timeline, tags, comments, likes, reports, CMS, contact |
+| **User Service** | `user-service/` | `3000` | Auth (OTP), profile, follows, Deal contact preference, soft-delete, account management |
+| **Content Service** | `content-service/` | `3001` | Posts, search, timeline, map, Deal, tags, comments, likes, reports, CMS (about/legal), contact |
 
 Published listing identity: `videoId` === `postId` (same UUID).
 
@@ -184,6 +184,7 @@ DB_PASSWORD=1234
 DB_NAME=metr
 DB_SSL=false
 JWT_SECRET=metr-dev-jwt-secret
+CAPTCHA_SECRET=metr-dev-captcha-secret
 ADMIN_API_KEY=metr-dev-admin-key
 OTP_SECRET=metr-content-otp-dev-secret
 ELASTICSEARCH_NODE=
@@ -277,9 +278,18 @@ Copy that 6-digit code into `POST /auth/otp/verify`.
 | `npm run build` | Compile to `dist/` |
 | `npm run start:prod` | Run compiled app |
 | `npm run migration:run` | Apply migrations |
-| `npm test` | Unit tests |
-| `npm run lint` | ESLint |
+| `npm test` | Unit + HTTP tests (no database or external services needed) |
+| `npm run typecheck` | TypeScript check including spec files |
+| `npm run lint` | ESLint (auto-fix) |
+| `npm run lint:check` | ESLint without fixing (for CI) |
+| `npm run verify` | **Run before every deploy:** typecheck → lint:check → test → build |
+| `npm run test:e2e` | user-service only: end-to-end against a real Postgres from `.env` |
 | `npm run format` | Prettier |
+
+Tests live next to the code as `src/**/*.spec.ts`. Each service also has
+`src/app.http.spec.ts`, which boots every controller over HTTP with mocked
+services but real guards and the same `ValidationPipe` as `main.ts`, so it
+checks routing, auth (JWT / admin key), and request validation.
 
 ---
 
@@ -291,17 +301,21 @@ Copy that 6-digit code into `POST /auth/otp/verify`.
 - Profile: me / photo
 - Account management: change mobile, delete account (soft-delete)
 - Follows: search / suggested / follow / unfollow
+- Deal preference: `contactVisible` on profile; `GET /users/:id/deal`
 - Admin: restore soft-deleted user
 
 ### Content service `:3001`
 
 - Advertiser posts: draft → license → media → publish
 - Search / listing feed, tags, timeline (Public / Following)
+- Map browsing: `GET /map/hotspots`, `GET /map/videos` (bbox + heat clusters, max 500)
+- Posts may include `latitude` / `longitude` (WGS84) for map pins
+- Deal: `GET /videos/:videoId/deal` (auth) → name, WhatsApp `wa.me`, city
 - Rent/Buy filters (`purpose`)
 - Comments, likes, reports (+ My Reports)
-- Public CMS: about / help / version / languages
-- Contact + guest recovery OTP
-- Admin CMS + report queue + deactivate advertiser posts
+- Public CMS: about / help / version / languages / terms / privacy
+- Contact Us (+ guest captcha, logged-in `userId`) + guest recovery OTP
+- Admin CMS (incl. legal) + report queue + deactivate advertiser posts
 
 Errors are bilingual:
 

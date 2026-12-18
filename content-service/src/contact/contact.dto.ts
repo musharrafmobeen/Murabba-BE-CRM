@@ -1,7 +1,19 @@
-import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { PHONE_PATTERN } from '../common/constants.js';
 
 export class CreateContactDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
   @IsOptional()
   @IsString()
   phone?: string;
@@ -27,6 +39,15 @@ export class CreateContactDto {
   @IsOptional()
   @IsUUID()
   sessionId?: string;
+
+  /** Guest captcha token from GET /contact/captcha (not required when logged in). */
+  @IsOptional()
+  @IsString()
+  captchaId?: string;
+
+  @IsOptional()
+  @IsString()
+  captchaAnswer?: string;
 }
 
 export class RecoveryPhoneDto {

@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDefined,
   IsInt,
   IsOptional,
   IsString,
@@ -27,10 +28,12 @@ export class HelpChromeDto {
 }
 
 export class CreateHelpPageDto {
+  @IsDefined()
   @ValidateNested()
   @Type(() => HelpChromeDto)
   en: HelpChromeDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => HelpChromeDto)
   ar: HelpChromeDto;

@@ -17,7 +17,7 @@ describe('LikesService', () => {
     findOne: vi.fn(),
   };
   const store = {
-    getByIds: vi.fn(async () => []),
+    getByIds: vi.fn(async (): Promise<unknown[]> => []),
   };
   const engagement = {
     syncLike: vi.fn(async () => undefined),

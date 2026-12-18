@@ -9,6 +9,7 @@ import { HelpItem } from '../help/help-item.entity.js';
 import { HelpPage } from '../help/help-page.entity.js';
 import { AppLanguage } from '../language/app-language.entity.js';
 import { LanguagePage } from '../language/language-page.entity.js';
+import { LegalPage } from '../legal/legal-page.entity.js';
 import { CommentReaction } from '../comments/comment-reaction.entity.js';
 import { VideoComment } from '../comments/comment.entity.js';
 import { PostFile } from '../posts/post-file.entity.js';
@@ -20,6 +21,7 @@ import { PostTag } from '../tags/post-tag.entity.js';
 import { Tag } from '../tags/tag.entity.js';
 import { FollowLink } from '../timeline/follow-link.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
+import { DealClick } from '../deal/deal-click.entity.js';
 
 export function typeormOptions() {
   const sslEnabled = process.env.DB_SSL === 'true';
@@ -36,6 +38,7 @@ export function typeormOptions() {
       ContactType,
       RecoveryOtpSession,
       AboutPage,
+      LegalPage,
       HelpPage,
       HelpCategory,
       HelpItem,
@@ -54,6 +57,7 @@ export function typeormOptions() {
       Tag,
       PostTag,
       FollowLink,
+      DealClick,
     ],
     migrations: ['dist/database/migrations/*.js'],
     synchronize: false,

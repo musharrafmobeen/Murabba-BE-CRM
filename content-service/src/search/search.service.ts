@@ -296,6 +296,7 @@ export class SearchService {
     const [items, total] = await this.users.findAndCount({
       where: {
         isAdvertiser: true,
+        status: 'ACTIVE',
         username: ILike(`%${term}%`),
       },
       order: { username: 'ASC' },

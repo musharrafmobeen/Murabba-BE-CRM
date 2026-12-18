@@ -24,6 +24,9 @@ describe('UsersService', () => {
     city: null as string | null,
     bio: null as string | null,
     photoPath: null as string | null,
+    contactVisible: true,
+    status: 'ACTIVE' as const,
+    isAdvertiser: false,
   };
 
   beforeEach(() => {
@@ -33,7 +36,11 @@ describe('UsersService', () => {
 
   it('exposes profile fields and a local photo url', () => {
     expect(
-      service.toPublic({ ...user, displayName: 'Mohammed Ahmed', photoPath: 'profiles/u1.jpg' }),
+      service.toPublic({
+        ...user,
+        displayName: 'Mohammed Ahmed',
+        photoPath: 'profiles/u1.jpg',
+      } as never),
     ).toEqual({
       id: 'u1',
       username: 'Murabaa-1837',
@@ -43,7 +50,43 @@ describe('UsersService', () => {
       bio: null,
       photoUrl: '/uploads/profiles/u1.jpg',
       isAdvertiser: false,
+      contactVisible: true,
+      status: 'ACTIVE',
     });
+  });
+
+  it('builds Deal contact with WhatsApp link', () => {
+    const deal = service.toDealContact({
+      ...user,
+      displayName: 'Ada',
+      city: 'Riyadh',
+      contactVisible: true,
+    } as never);
+    expect(deal).toMatchObject({
+      available: true,
+      name: 'Ada',
+      city: 'Riyadh',
+      phone: '+96651234567',
+      whatsappUrl: 'https://wa.me/96651234567',
+    });
+  });
+
+  it('hides Deal contact when contactVisible is false', () => {
+    const deal = service.toDealContact({
+      ...user,
+      contactVisible: false,
+    } as never);
+    expect(deal.available).toBe(false);
+    expect(deal).toMatchObject({
+      message: { en: expect.stringMatching(/unavailable/i) },
+    });
+  });
+
+  it('updates contactVisible on profile', async () => {
+    const saved = await service.updateProfile(user as never, {
+      contactVisible: false,
+    });
+    expect(saved.contactVisible).toBe(false);
   });
 
   it('updates city and bio', async () => {

@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
+import type { AuthUser } from '../auth/auth-user.entity.js';
 import {
   ACCOUNT_RECOVERY_TITLE,
   ACCOUNT_RECOVERY_TYPE,
@@ -16,6 +17,7 @@ import {
 import { found, rethrowConflict } from '../common/cms.js';
 import { AppError, ErrorCode, getCopy } from '../common/errors.js';
 import { addMs, normalizePhone } from '../common/utils.js';
+import { CaptchaService } from './captcha.service.js';
 import { ContactSubmission } from './contact-submission.entity.js';
 import { ContactType } from './contact-type.entity.js';
 import type { CreateContactTypeDto, UpdateContactTypeDto } from './contact-type.dto.js';
@@ -30,7 +32,12 @@ export class ContactService {
     @InjectRepository(ContactType)
     private readonly typesRepo: Repository<ContactType>,
     private readonly recoveryOtp: RecoveryOtpService,
+    private readonly captcha: CaptchaService,
   ) {}
+
+  issueCaptcha() {
+    return this.captcha.issue();
+  }
 
   async types() {
     const rows = await this.typesRepo.find({
@@ -84,7 +91,7 @@ export class ContactService {
     return { id };
   }
 
-  async create(dto: CreateContactDto) {
+  async create(dto: CreateContactDto, user?: AuthUser) {
     if (!dto.acceptedPrivacy) {
       throw new AppError(ErrorCode.PRIVACY_REQUIRED, HttpStatus.BAD_REQUEST);
     }
@@ -94,9 +101,15 @@ export class ContactService {
     const phone = dto.phone?.trim() ? normalizePhone(dto.phone) : null;
     const email = dto.email?.trim() ? dto.email.trim().toLowerCase() : null;
     const message = dto.message?.trim() ?? '';
+    const name = dto.name?.trim() || null;
     const title = isRecovery
       ? (dto.title?.trim() || ACCOUNT_RECOVERY_TITLE)
       : (dto.title?.trim() ?? '');
+
+    // Guests need captcha; logged-in and account-recovery (OTP) skip it.
+    if (!user && !isRecovery) {
+      this.captcha.verify(dto.captchaId, dto.captchaAnswer);
+    }
 
     if (isRecovery) {
       if (!phone) {
@@ -138,10 +151,12 @@ export class ContactService {
       throw new AppError(ErrorCode.MESSAGE_TOO_LONG, HttpStatus.BAD_REQUEST);
     }
 
-    await this.assertNotRateLimited(phone, email);
+    await this.assertNotRateLimited(phone, email, user?.id);
 
     const row = await this.submissions.save(
       this.submissions.create({
+        userId: user?.id ?? null,
+        name,
         phone,
         email,
         title,
@@ -161,18 +176,22 @@ export class ContactService {
   private async assertNotRateLimited(
     phone: string | null,
     email: string | null,
+    userId?: string,
   ) {
     const since = addMs(-CONTACT_RATE_WINDOW_MS);
-    const count = await this.submissions.count({
-      where: phone
-        ? email
-          ? [
-              { phone, createdAt: MoreThan(since) },
-              { email, createdAt: MoreThan(since) },
-            ]
-          : { phone, createdAt: MoreThan(since) }
-        : { email: email as string, createdAt: MoreThan(since) },
-    });
+    const where: Array<Record<string, unknown>> = [];
+    if (userId) {
+      where.push({ userId, createdAt: MoreThan(since) });
+    }
+    if (phone) {
+      where.push({ phone, createdAt: MoreThan(since) });
+    }
+    if (email) {
+      where.push({ email, createdAt: MoreThan(since) });
+    }
+    if (!where.length) return;
+
+    const count = await this.submissions.count({ where });
     if (count >= CONTACT_RATE_LIMIT) {
       throw new AppError(
         ErrorCode.CONTACT_RATE_LIMITED,

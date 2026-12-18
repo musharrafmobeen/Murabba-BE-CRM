@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesService } from '../cities/cities.service.js';
 import { VideoComment } from '../comments/comment.entity.js';
 import { VideoLike } from '../likes/video-like.entity.js';
+import { thumbnailUrlFor } from '../posts/media-url.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import type { Post } from '../posts/post.entity.js';
 import { TagsService } from '../tags/tags.service.js';
@@ -57,14 +58,7 @@ export class PublishSyncService {
             order: { sortOrder: 'ASC' },
           });
 
-    let thumbnailUrl: string | null = null;
-    if (post.coverMediaId) {
-      const cover = mediaRows.find((m) => m.id === post.coverMediaId);
-      if (cover) thumbnailUrl = `/uploads/${cover.path}`;
-    }
-    if (!thumbnailUrl && mediaRows[0]) {
-      thumbnailUrl = `/uploads/${mediaRows[0].path}`;
-    }
+    const thumbnailUrl = thumbnailUrlFor(post.coverMediaId, mediaRows);
 
     const [likeCount, commentCount, tagSlugs] = await Promise.all([
       this.likes.count({ where: { videoId: post.id } }),

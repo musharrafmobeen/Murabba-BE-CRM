@@ -9,6 +9,13 @@ export class ContactSubmission {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  /** Set when a logged-in user submits Contact Us. */
+  @Column({ type: 'uuid', nullable: true })
+  userId: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  name: string | null;
+
   @Column({ type: 'varchar', nullable: true })
   phone: string | null;
 

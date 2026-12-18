@@ -1,7 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   OTP_LENGTH,
-  PHONE_PATTERN,
   USERNAME_MAX,
   USERNAME_MIN,
   USERNAME_PATTERN,
@@ -13,10 +12,6 @@ export function normalizePhone(phone: string): string {
 
 export function toJawalyNumber(phone: string): string {
   return normalizePhone(phone).replace(/^\+/, '');
-}
-
-export function isValidPhone(phone: string): boolean {
-  return PHONE_PATTERN.test(phone);
 }
 
 export function isValidUsername(username: string): boolean {

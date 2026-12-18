@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsDefined,
   IsOptional,
   IsString,
   ValidateNested,
@@ -45,10 +46,12 @@ export class CreateAboutDto {
   @IsString()
   appVersion?: string;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => AboutLocaleDto)
   en: AboutLocaleDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => AboutLocaleDto)
   ar: AboutLocaleDto;

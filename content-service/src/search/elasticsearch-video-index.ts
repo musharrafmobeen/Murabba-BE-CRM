@@ -157,48 +157,9 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
     };
   }
 
-  async search(
-    query: VideoSearchQuery,
-  ): Promise<{ items: VideoDocument[]; total: number }> {
-    if (!this.client) return { items: [], total: 0 };
-
-    const filter = buildFilters(query);
-    const must = buildMust(query);
-    const sort = buildSort(query);
-
-    const result = await this.client.search({
-      index: this.indexName,
-      from: query.offset,
-      size: query.limit,
-      body: {
-        query: {
-          bool: {
-            filter,
-            must: must.length ? must : [{ match_all: {} }],
-          },
-        },
-        sort,
-      },
-    });
-
-    const body = result.body;
-    const total =
-      typeof body.hits.total === 'number'
-        ? body.hits.total
-        : (body.hits.total?.value ?? 0);
-
-    return {
-      items: body.hits.hits
-        .map((h: { _source?: VideoDocument }) => h._source)
-        .filter((s: VideoDocument | undefined): s is VideoDocument =>
-          Boolean(s),
-        ),
-      total,
-    };
-  }
 }
 
-function buildFilters(query: VideoSearchQuery): object[] {
+export function buildFilters(query: VideoSearchQuery): object[] {
   const filter: object[] = [{ term: { status: 'PUBLISHED' } }];
   if (query.cityId) filter.push({ term: { cityId: query.cityId } });
   if (query.propertyType) {
@@ -223,7 +184,7 @@ function buildFilters(query: VideoSearchQuery): object[] {
   return filter;
 }
 
-function buildMust(query: VideoSearchQuery): object[] {
+export function buildMust(query: VideoSearchQuery): object[] {
   const must: object[] = [];
   if (query.q?.trim()) {
     must.push({
@@ -245,7 +206,7 @@ function buildMust(query: VideoSearchQuery): object[] {
   return must;
 }
 
-function buildSort(query: VideoSearchQuery): object[] {
+export function buildSort(query: VideoSearchQuery): object[] {
   const sort = query.sort ?? 'newest';
   if (sort === 'liked') return [{ likeCount: { order: 'desc' } }, { publishedAt: { order: 'desc' } }];
   if (sort === 'viewed') return [{ viewCount: { order: 'desc' } }, { publishedAt: { order: 'desc' } }];

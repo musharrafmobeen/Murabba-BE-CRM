@@ -17,8 +17,6 @@ export const PROPERTY_TYPE_OPTIONS = [
   'commercial',
 ] as const;
 
-export type PropertyTypeOption = (typeof PROPERTY_TYPE_OPTIONS)[number];
-
 export function filterCatalog() {
   return {
     purposes: [
@@ -47,6 +45,15 @@ export function filterCatalog() {
       persistence: 'client',
     },
   };
+}
+
+/** Inverse of PURPOSE_AD_TYPES; null when adType is unknown. */
+export function purposeFromAdType(adType: string | null): Purpose | null {
+  if (!adType) return null;
+  const v = adType.trim().toLowerCase();
+  if (PURPOSE_AD_TYPES.RENT.includes(v)) return 'RENT';
+  if (PURPOSE_AD_TYPES.BUY.includes(v)) return 'BUY';
+  return null;
 }
 
 export function parsePurpose(raw?: string): Purpose | undefined {

@@ -1,4 +1,4 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -12,6 +12,11 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   bio?: string;
+
+  /** Toggle Deal contact visibility for other logged-in users. */
+  @IsOptional()
+  @IsBoolean()
+  contactVisible?: boolean;
 }
 
 export type PhotoFile = {

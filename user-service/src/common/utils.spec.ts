@@ -2,7 +2,6 @@ import {
   generateOtp,
   generateUsername,
   hashOtp,
-  isValidPhone,
   isValidUsername,
   normalizePhone,
   otpMatches,
@@ -14,9 +13,7 @@ describe('utils', () => {
     expect(normalizePhone('+966 512 34567')).toBe('+96651234567');
   });
 
-  it('validates E.164 phones and usernames', () => {
-    expect(isValidPhone('+96651234567')).toBe(true);
-    expect(isValidPhone('051234567')).toBe(false);
+  it('validates usernames', () => {
     expect(isValidUsername('Murabaa-1837')).toBe(true);
     expect(isValidUsername('Mu')).toBe(false);
     expect(isValidUsername('bad name')).toBe(false);

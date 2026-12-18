@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ElasticsearchVideoIndex } from './elasticsearch-video-index.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import type { VideoDocument } from './video-document.js';
-import type { VideoIndex, VideoSearchQuery } from './video-index.js';
+import type { VideoIndex } from './video-index.js';
 
 @Injectable()
 export class CompositeVideoIndex implements VideoIndex {
@@ -33,16 +33,5 @@ export class CompositeVideoIndex implements VideoIndex {
         this.logger.warn(`ES remove failed: ${String(err)}`);
       }
     }
-  }
-
-  async search(query: VideoSearchQuery) {
-    if (this.elastic.enabled()) {
-      try {
-        return await this.elastic.search(query);
-      } catch (err) {
-        this.logger.warn(`ES search failed, using Postgres: ${String(err)}`);
-      }
-    }
-    return this.postgres.search(query);
   }
 }

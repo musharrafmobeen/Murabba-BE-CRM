@@ -1,5 +1,11 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+  IsBoolean,
+  IsDefined,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 
 export class VersionLocaleDto {
   @IsString()
@@ -23,10 +29,12 @@ export class CreateVersionDto {
   @IsString()
   channel?: string;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => VersionLocaleDto)
   en: VersionLocaleDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => VersionLocaleDto)
   ar: VersionLocaleDto;

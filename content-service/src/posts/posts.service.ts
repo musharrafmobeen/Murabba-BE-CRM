@@ -86,6 +86,9 @@ export class PostsService {
     }
     if (dto.district !== undefined) post.district = dto.district;
     if (dto.street !== undefined) post.street = dto.street;
+    if (dto.latitude !== undefined || dto.longitude !== undefined) {
+      this.applyCoordinates(post, dto.latitude, dto.longitude);
+    }
     if (dto.areaSqm !== undefined) post.areaSqm = String(dto.areaSqm);
     if (dto.price !== undefined) post.price = String(dto.price);
     if (dto.priceNegotiable !== undefined) {
@@ -306,6 +309,49 @@ export class PostsService {
     return post;
   }
 
+  private applyCoordinates(
+    post: Post,
+    latitude?: number,
+    longitude?: number,
+  ) {
+    if (
+      latitude !== undefined &&
+      (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)
+    ) {
+      throw new AppError(ErrorCode.MAP_COORD_INVALID, HttpStatus.BAD_REQUEST);
+    }
+    if (
+      longitude !== undefined &&
+      (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)
+    ) {
+      throw new AppError(ErrorCode.MAP_COORD_INVALID, HttpStatus.BAD_REQUEST);
+    }
+    const nextLat =
+      latitude !== undefined
+        ? latitude
+        : post.latitude != null
+          ? Number(post.latitude)
+          : undefined;
+    const nextLng =
+      longitude !== undefined
+        ? longitude
+        : post.longitude != null
+          ? Number(post.longitude)
+          : undefined;
+    // Both must be set together (partial updates incomplete until pair exists).
+    if (
+      (latitude !== undefined || longitude !== undefined) &&
+      (nextLat === undefined ||
+        nextLng === undefined ||
+        !Number.isFinite(nextLat) ||
+        !Number.isFinite(nextLng))
+    ) {
+      throw new AppError(ErrorCode.MAP_COORD_INVALID, HttpStatus.BAD_REQUEST);
+    }
+    if (latitude !== undefined) post.latitude = String(latitude);
+    if (longitude !== undefined) post.longitude = String(longitude);
+  }
+
   private async toPublic(post: Post, media: PostMedia[], files: PostFile[]) {
     const tags = await this.tags.listForPost(post.id);
     return {
@@ -322,6 +368,8 @@ export class PostsService {
       city: post.city,
       district: post.district,
       street: post.street,
+      latitude: post.latitude == null ? null : Number(post.latitude),
+      longitude: post.longitude == null ? null : Number(post.longitude),
       areaSqm: post.areaSqm == null ? null : Number(post.areaSqm),
       price: post.price == null ? null : Number(post.price),
       priceNegotiable: post.priceNegotiable,

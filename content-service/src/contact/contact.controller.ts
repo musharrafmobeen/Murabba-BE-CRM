@@ -1,4 +1,8 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  OptionalJwtAuthGuard,
+  type OptionalAuthRequest,
+} from '../auth/optional-jwt-auth.guard.js';
 import { ContactService } from './contact.service.js';
 import {
   CreateContactDto,
@@ -20,6 +24,12 @@ export class ContactController {
     return this.contact.types();
   }
 
+  /** Guest math captcha challenge (logged-in Contact Us skips verification). */
+  @Get('captcha')
+  captcha() {
+    return this.contact.issueCaptcha();
+  }
+
   @Post('recovery/otp/start')
   startRecoveryOtp(@Body() dto: RecoveryPhoneDto) {
     return this.recoveryOtp.start(dto.phone);
@@ -36,7 +46,8 @@ export class ContactController {
   }
 
   @Post()
-  create(@Body() dto: CreateContactDto) {
-    return this.contact.create(dto);
+  @UseGuards(OptionalJwtAuthGuard)
+  create(@Req() req: OptionalAuthRequest, @Body() dto: CreateContactDto) {
+    return this.contact.create(dto, req.user);
   }
 }

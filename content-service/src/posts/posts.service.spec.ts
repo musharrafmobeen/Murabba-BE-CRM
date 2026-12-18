@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AuthUser } from '../auth/auth-user.entity.js';
 import { AppError, ErrorCode } from '../common/errors.js';
 import { PostsService, stubLicenseStatus } from './posts.service.js';
 
@@ -32,7 +33,7 @@ describe('PostsService.publish', () => {
       })),
       save: vi.fn(),
     };
-    const tags = { listForPost: vi.fn(async () => []), setPostTags: vi.fn() };
+    const tags = { listForPost: vi.fn(async (): Promise<unknown[]> => []), setPostTags: vi.fn() };
     const service = new PostsService(
       posts as never,
       {} as never,
@@ -45,7 +46,12 @@ describe('PostsService.publish', () => {
 
     await expect(
       service.publish(
-        { id: 'u1', username: 'adv', isAdvertiser: true, tokenVersion: 0 },
+        {
+          id: 'u1',
+          username: 'adv',
+          isAdvertiser: true,
+          tokenVersion: 0,
+        } as AuthUser,
         'p1',
       ),
     ).rejects.toMatchObject({
@@ -55,7 +61,7 @@ describe('PostsService.publish', () => {
   });
 
   it('rejects non-advertisers', async () => {
-    const tags = { listForPost: vi.fn(async () => []), setPostTags: vi.fn() };
+    const tags = { listForPost: vi.fn(async (): Promise<unknown[]> => []), setPostTags: vi.fn() };
     const service = new PostsService(
       {} as never,
       {} as never,
@@ -71,7 +77,7 @@ describe('PostsService.publish', () => {
         username: 'u',
         isAdvertiser: false,
         tokenVersion: 0,
-      }),
+      } as AuthUser),
     ).rejects.toBeInstanceOf(AppError);
   });
 });

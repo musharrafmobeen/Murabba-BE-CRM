@@ -58,7 +58,7 @@ describe('SearchService', () => {
     })),
     listByAdvertiser: vi.fn(async () => ({ items: [], total: 0 })),
     listByPropertyType: vi.fn(async () => ({ items: [], total: 0 })),
-    getByIds: vi.fn(async () => []),
+    getByIds: vi.fn(async (): Promise<unknown[]> => []),
   };
 
   const users = {
@@ -66,7 +66,7 @@ describe('SearchService', () => {
   };
 
   const tags = {
-    suggest: vi.fn(async () => []),
+    suggest: vi.fn(async (): Promise<unknown[]> => []),
     normalizeSlug: (s: string) =>
       s
         .trim()

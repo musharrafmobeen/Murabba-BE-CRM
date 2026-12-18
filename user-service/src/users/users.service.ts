@@ -8,7 +8,7 @@ import {
   PHOTO_MAX_BYTES,
   PHOTO_MIME_EXT,
 } from '../common/constants.js';
-import { AppError, ErrorCode } from '../common/errors.js';
+import { AppError, ErrorCode, getErrorMessage } from '../common/errors.js';
 import { LocalPhotoStore } from './local-photo.store.js';
 import type { PhotoFile, UpdateProfileDto } from './profile.dto.js';
 import { User } from './user.entity.js';
@@ -82,6 +82,9 @@ export class UsersService {
     if (dto.bio !== undefined) {
       user.bio = this.optionalText(dto.bio, BIO_MAX, ErrorCode.BIO_INVALID);
     }
+    if (dto.contactVisible !== undefined) {
+      user.contactVisible = Boolean(dto.contactVisible);
+    }
     return this.users.save(user);
   }
 
@@ -119,6 +122,7 @@ export class UsersService {
     user.city = null;
     user.bio = null;
     user.photoPath = null;
+    user.contactVisible = false;
     user.status = 'INACTIVE';
     user.deletedAt = new Date();
     user.tokenVersion += 1;
@@ -179,7 +183,38 @@ export class UsersService {
       bio: user.bio ?? null,
       photoUrl: user.photoPath ? `/uploads/${user.photoPath}` : null,
       isAdvertiser: Boolean(user.isAdvertiser),
+      contactVisible: user.contactVisible !== false,
       status: user.status,
+    };
+  }
+
+  /**
+   * Deal contact card for another user (auth required at controller).
+   * Hides phone when contactVisible is false or account inactive.
+   */
+  toDealContact(target: User) {
+    const visible =
+      target.status === 'ACTIVE' && target.contactVisible !== false;
+    const name = target.displayName?.trim() || target.username;
+    if (!visible || !target.phone?.trim()) {
+      return {
+        available: false as const,
+        userId: target.id,
+        message: getErrorMessage(ErrorCode.DEAL_CONTACT_UNAVAILABLE),
+        labels: dealLabels(),
+      };
+    }
+    const phone = target.phone.trim();
+    return {
+      available: true as const,
+      userId: target.id,
+      name,
+      username: target.username,
+      city: target.city ?? null,
+      phone,
+      whatsappUrl: whatsappUrl(phone),
+      photoUrl: target.photoPath ? `/uploads/${target.photoPath}` : null,
+      labels: dealLabels(),
     };
   }
 
@@ -208,4 +243,25 @@ export class UsersService {
     }
     return text;
   }
+}
+
+function whatsappUrl(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return `https://wa.me/${digits}`;
+}
+
+function dealLabels() {
+  return {
+    deal: { en: 'Deal', ar: 'تواصل' },
+    name: { en: 'Name', ar: 'الاسم' },
+    city: { en: 'City', ar: 'المدينة' },
+    whatsapp: { en: 'WhatsApp', ar: 'واتساب' },
+    messageWhatsApp: { en: 'Message on WhatsApp', ar: 'راسل عبر واتساب' },
+    copyNumber: { en: 'Copy Number', ar: 'نسخ الرقم' },
+    loginRequired: getErrorMessage(ErrorCode.DEAL_LOGIN_REQUIRED),
+    signupPrompt: {
+      en: 'Please create an account to contact the property owner.',
+      ar: 'يرجى إنشاء حساب للتواصل مع صاحب العقار.',
+    },
+  };
 }

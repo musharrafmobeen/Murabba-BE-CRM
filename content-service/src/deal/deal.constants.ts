@@ -1,0 +1,2 @@
+export const DEAL_CLICK_RATE_LIMIT = 60;
+export const DEAL_CLICK_RATE_WINDOW_MS = 60 * 1000;

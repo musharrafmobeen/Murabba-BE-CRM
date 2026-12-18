@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDefined,
   IsIn,
   IsInt,
   IsOptional,
@@ -18,10 +19,12 @@ export class LanguageChromeDto {
 }
 
 export class CreateLanguagePageDto {
+  @IsDefined()
   @ValidateNested()
   @Type(() => LanguageChromeDto)
   en: LanguageChromeDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => LanguageChromeDto)
   ar: LanguageChromeDto;

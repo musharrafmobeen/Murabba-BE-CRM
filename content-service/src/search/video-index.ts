@@ -21,8 +21,8 @@ export type VideoSearchQuery = {
   offset: number;
 };
 
+/** Write side; reads go through SearchService (OpenSearch ids or Postgres). */
 export interface VideoIndex {
   upsert(doc: VideoDocument): Promise<void>;
   remove(videoId: string): Promise<void>;
-  search(query: VideoSearchQuery): Promise<{ items: VideoDocument[]; total: number }>;
 }

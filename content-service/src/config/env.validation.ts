@@ -80,6 +80,11 @@ export class EnvironmentVariables {
   @IsString()
   JWT_SECRET?: string;
 
+  /** HMAC secret for guest Contact Us captcha (falls back to JWT_SECRET). */
+  @IsOptional()
+  @IsString()
+  CAPTCHA_SECRET?: string;
+
   @IsOptional()
   @IsString()
   UPLOAD_DIR?: string;
@@ -160,6 +165,7 @@ export function validate(
       JAWALY_API_SECRET: config.JAWALY_API_SECRET ?? '',
       JAWALY_SENDER: config.JAWALY_SENDER ?? '',
       JWT_SECRET: config.JWT_SECRET ?? 'metr-dev-jwt-secret',
+      CAPTCHA_SECRET: config.CAPTCHA_SECRET ?? '',
       UPLOAD_DIR: config.UPLOAD_DIR,
       ELASTICSEARCH_NODE: config.ELASTICSEARCH_NODE ?? '',
       ELASTICSEARCH_USERNAME: config.ELASTICSEARCH_USERNAME ?? '',

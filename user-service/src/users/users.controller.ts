@@ -96,6 +96,20 @@ export class UsersController {
     return this.follows.unfollow(viewer, id);
   }
 
+  /**
+   * Deal contact card for a poster (logged-in only).
+   * Returns available=false when the poster hid contact info.
+   */
+  @Get(':id/deal')
+  @UseGuards(JwtAuthGuard)
+  async deal(@Param('id', ParseUUIDPipe) id: string) {
+    const target = await this.users.findById(id);
+    if (!target || !this.users.isActive(target)) {
+      throw new AppError(ErrorCode.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+    return this.users.toDealContact(target);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   profile(

@@ -268,6 +268,7 @@ export class ScyllaVideoStore
   }
 
   async listByCity(cityId: string, opts: StoreListOpts) {
+    if (!this.client) return { items: [], total: 0 };
     return this.listFromIndex(
       `SELECT post_id, property_type FROM posts_by_city WHERE city_id = ?`,
       [types.Uuid.fromString(cityId)],
@@ -276,6 +277,7 @@ export class ScyllaVideoStore
   }
 
   async listByAdvertiser(advertiserId: string, opts: StoreListOpts) {
+    if (!this.client) return { items: [], total: 0 };
     return this.listFromIndex(
       `SELECT post_id, property_type FROM posts_by_advertiser WHERE advertiser_id = ?`,
       [types.Uuid.fromString(advertiserId)],

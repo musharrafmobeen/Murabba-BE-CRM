@@ -39,6 +39,18 @@
     "en": "Too many submissions. Please try again later.",
     "ar": "محاولات إرسال كثيرة. يرجى المحاولة لاحقاً."
   },
+  "CAPTCHA_REQUIRED": {
+    "en": "Complete the captcha to send your message.",
+    "ar": "أكمل التحقق لإرسال رسالتك."
+  },
+  "CAPTCHA_INVALID": {
+    "en": "Captcha answer is incorrect. Please try again.",
+    "ar": "إجابة التحقق غير صحيحة. يرجى المحاولة مرة أخرى."
+  },
+  "CAPTCHA_EXPIRED": {
+    "en": "Captcha expired. Please refresh and try again.",
+    "ar": "انتهت صلاحية التحقق. يرجى التحديث والمحاولة مرة أخرى."
+  },
   "CONTACT_RECEIVED": {
     "en": "Thank you. Your message has been received.",
     "ar": "شكراً لك. تم استلام رسالتك."
@@ -299,16 +311,77 @@
     "en": "Commercial",
     "ar": "تجاري"
   },
-
-
-
+  "MAP_BBOX_INVALID": {
+    "en": "Map bounds are invalid. Provide minLat, maxLat, minLng, and maxLng.",
+    "ar": "حدود الخريطة غير صالحة. يرجى إدخال minLat و maxLat و minLng و maxLng."
+  },
+  "MAP_COORD_INVALID": {
+    "en": "Latitude and longitude must be valid WGS84 coordinates.",
+    "ar": "يجب أن يكون خط العرض وخط الطول إحداثيات WGS84 صالحة."
+  },
+  "MAP_DATE_INVALID": {
+    "en": "Date filter must be a valid ISO date.",
+    "ar": "يجب أن يكون فلتر التاريخ تاريخاً صالحاً بصيغة ISO."
+  },
+  "MAP_EMPTY": {
+    "en": "No listings in this area",
+    "ar": "لا توجد إعلانات في هذه المنطقة"
+  },
+  "DEAL_LOGIN_REQUIRED": {
+    "en": "Please log in to access contact details",
+    "ar": "الرجاء تسجيل الدخول للوصول إلى بيانات التواصل"
+  },
+  "DEAL_CONTACT_UNAVAILABLE": {
+    "en": "Contact info unavailable",
+    "ar": "معلومات التواصل غير متاحة"
+  },
+  "DEAL_BUTTON": {
+    "en": "Deal",
+    "ar": "تواصل"
+  },
+  "DEAL_LABEL_NAME": {
+    "en": "Name",
+    "ar": "الاسم"
+  },
+  "DEAL_LABEL_CITY": {
+    "en": "City",
+    "ar": "المدينة"
+  },
+  "DEAL_LABEL_WHATSAPP": {
+    "en": "WhatsApp",
+    "ar": "واتساب"
+  },
+  "DEAL_MESSAGE_WHATSAPP": {
+    "en": "Message on WhatsApp",
+    "ar": "راسل عبر واتساب"
+  },
+  "DEAL_COPY_NUMBER": {
+    "en": "Copy Number",
+    "ar": "نسخ الرقم"
+  },
+  "DEAL_SIGNUP_PROMPT": {
+    "en": "Please create an account to contact the property owner.",
+    "ar": "يرجى إنشاء حساب للتواصل مع صاحب العقار."
+  },
+  "MAP_BROWSE": {
+    "en": "Browse on Map",
+    "ar": "تصفح على الخريطة"
+  },
+  "MAP_PRICE_RANGE": {
+    "en": "Price Range",
+    "ar": "نطاق السعر"
+  },
+  "MAP_PROPERTY_TYPE": {
+    "en": "Property Type",
+    "ar": "نوع العقار"
+  },
+  "MAP_DATE_POSTED": {
+    "en": "Date Posted",
+    "ar": "تاريخ النشر"
+  },
   "LIKE_RATE_LIMITED": {
     "en": "Too many like actions. Please try again later.",
     "ar": "عمليات إعجاب كثيرة جداً. يرجى المحاولة لاحقاً."
-  },
-  "LIKE_LOGIN_REQUIRED": {
-    "en": "Login required to like this video",
-    "ar": "يلزم تسجيل الدخول للإعجاب بهذا الفيديو"
   },
   "TAG_INVALID": {
     "en": "Tag must be 2–40 letters or numbers",

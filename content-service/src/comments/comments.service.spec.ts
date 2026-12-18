@@ -31,7 +31,7 @@ describe('CommentsService', () => {
   };
 
   const reactions = {
-    find: vi.fn(async () => []),
+    find: vi.fn(async (): Promise<unknown[]> => []),
     findOne: vi.fn(),
     create: vi.fn((x) => x),
     save: vi.fn(async (x) => x),
@@ -73,7 +73,7 @@ describe('CommentsService', () => {
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       groupBy: vi.fn().mockReturnThis(),
-      getRawMany: vi.fn(async () => []),
+      getRawMany: vi.fn(async (): Promise<unknown[]> => []),
     });
     service = new CommentsService(
       comments as never,

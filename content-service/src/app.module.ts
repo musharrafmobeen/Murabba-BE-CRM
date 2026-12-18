@@ -18,6 +18,9 @@ import { PostsModule } from './posts/posts.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { SearchModule } from './search/search.module.js';
 import { TimelineModule } from './timeline/timeline.module.js';
+import { MapModule } from './map/map.module.js';
+import { LegalModule } from './legal/legal.module.js';
+import { DealModule } from './deal/deal.module.js';
 
 @Module({
   imports: [
@@ -37,6 +40,7 @@ import { TimelineModule } from './timeline/timeline.module.js';
     HelpModule,
     VersionModule,
     LanguageModule,
+    LegalModule,
     ContactModule,
     CitiesModule,
     SearchModule,
@@ -45,6 +49,8 @@ import { TimelineModule } from './timeline/timeline.module.js';
     ReportsModule,
     LikesModule,
     TimelineModule,
+    MapModule,
+    DealModule,
   ],
 })
 export class AppModule {}
