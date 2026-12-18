@@ -344,6 +344,8 @@ Errors are bilingual:
 ```text
 Metr/
 ├── README.md                 ← this file
+├── docs/                     ← latest change notes (md + pdf)
+├── postman/                  ← Metr-API.postman_collection.json
 ├── user-service/             ← :3000
 │   ├── .env.example
 │   ├── src/
