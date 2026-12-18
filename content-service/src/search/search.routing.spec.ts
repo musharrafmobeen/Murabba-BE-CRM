@@ -76,6 +76,14 @@ describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
 
   const users = {
     findAndCount: vi.fn(async () => [[], 0]),
+    find: vi.fn(async () => [
+      {
+        id: 'a1',
+        username: 'adv1',
+        isAdvertiser: true,
+        status: 'ACTIVE',
+      },
+    ]),
   };
 
   const tags = {
@@ -225,6 +233,16 @@ describe('SearchService routing (Scylla → OpenSearch → Postgres)', () => {
     expect(result.tagMode).toBe('ANY');
     expect(result.sort).toBe('newest');
     expect(result.tags.length).toBe(2);
+    expect(result.items[0]?.advertiserIsAdvertiser).toBe(true);
+    expect(result.items[0]?.canFollow).toBe(true);
+  });
+
+  it('cityId alone is allowed and q is passed to search', async () => {
+    elastic.enabled.mockReturnValue(false);
+    await service.videosFiltered({ cityId: 'c1', q: 'garden' });
+    expect(postgresIndex.search).toHaveBeenCalledWith(
+      expect.objectContaining({ cityId: 'c1', q: 'garden' }),
+    );
   });
 
   it('tag ALL mode + liked sort passed to index', async () => {

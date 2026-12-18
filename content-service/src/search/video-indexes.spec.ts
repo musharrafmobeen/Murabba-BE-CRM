@@ -234,6 +234,8 @@ describe('PostgresVideoIndex.search', () => {
       purpose: 'RENT',
       minPrice: 1,
       maxPrice: 2,
+      minAreaSqm: 50,
+      maxAreaSqm: 200,
       q: 'pool',
       tags: ['Pool'],
       tagMode: 'ALL',
@@ -248,6 +250,8 @@ describe('PostgresVideoIndex.search', () => {
     expect(clauses.some((c) => c.includes('adType'))).toBe(true);
     expect(clauses.some((c) => c.includes('>= :minPrice'))).toBe(true);
     expect(clauses.some((c) => c.includes('<= :maxPrice'))).toBe(true);
+    expect(clauses.some((c) => c.includes('"areaSqm"') && c.includes('>= :minAreaSqm'))).toBe(true);
+    expect(clauses.some((c) => c.includes('"areaSqm"') && c.includes('<= :maxAreaSqm'))).toBe(true);
     expect(clauses.some((c) => c.includes('ILIKE'))).toBe(true);
     expect(clauses.some((c) => c.includes('HAVING'))).toBe(true);
     expect(qb.orderBy).toHaveBeenCalledWith('like_sort', 'DESC');

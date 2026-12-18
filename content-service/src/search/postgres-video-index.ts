@@ -68,6 +68,16 @@ export class PostgresVideoIndex implements VideoIndex {
     if (query.maxPrice != null) {
       qb.andWhere('p.price::numeric <= :maxPrice', { maxPrice: query.maxPrice });
     }
+    if (query.minAreaSqm != null) {
+      qb.andWhere('p."areaSqm"::numeric >= :minAreaSqm', {
+        minAreaSqm: query.minAreaSqm,
+      });
+    }
+    if (query.maxAreaSqm != null) {
+      qb.andWhere('p."areaSqm"::numeric <= :maxAreaSqm', {
+        maxAreaSqm: query.maxAreaSqm,
+      });
+    }
     if (query.q?.trim()) {
       const pattern = `%${query.q.trim()}%`;
       qb.andWhere(
@@ -156,6 +166,7 @@ export class PostgresVideoIndex implements VideoIndex {
       title: post.description?.slice(0, 120) || post.propertyType || 'Property',
       description: post.description ?? null,
       price: post.price == null ? null : Number(post.price),
+      areaSqm: post.areaSqm == null ? null : Number(post.areaSqm),
       thumbnailUrl,
       advertiserId: post.advertiserId,
       advertiserUsername: advertiser?.username ?? '',

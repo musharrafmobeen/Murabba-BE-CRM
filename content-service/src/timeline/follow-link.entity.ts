@@ -1,6 +1,6 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-/** Read-only mirror of user-service `follows` (shared Postgres). */
+/** Mirror of user-service `follows` (shared Postgres). Timeline deletes stale rows. */
 @Entity('follows')
 export class FollowLink {
   @PrimaryGeneratedColumn('uuid')

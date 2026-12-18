@@ -258,6 +258,11 @@ describe('content-service HTTP', () => {
       await http().get('/search/videos?sort=liked').expect(200);
       expect(svc(SearchService).videosFiltered).toHaveBeenCalledTimes(2);
 
+      await http().get('/search/videos?cityId=c1&q=garden').expect(200);
+      expect(svc(SearchService).videosFiltered).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cityId: 'c1', q: 'garden' }),
+      );
+
       await http().get('/search/videos?advertiserId=a1&limit=4').expect(200);
       expect(svc(SearchService).videosByAdvertiser).toHaveBeenCalledWith(
         'a1',

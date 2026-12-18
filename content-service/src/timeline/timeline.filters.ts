@@ -40,8 +40,13 @@ export function filterCatalog() {
           | 'FILTER_TYPE_COMMERCIAL',
       ),
     })),
+    areaUnits: [
+      { value: 'SQM' as const, label: { en: 'sqm', ar: 'م²' } },
+      { value: 'SQFT' as const, label: { en: 'sqft', ar: 'قدم²' } },
+    ],
     rules: {
       purposeRequiredWhenFiltering: true,
+      cityIdAllowedWithoutPurpose: true,
       persistence: 'client',
     },
   };
@@ -70,12 +75,15 @@ export function hasOptionalFilters(input: {
   cityId?: string;
   minPrice?: string;
   maxPrice?: string;
+  minArea?: string;
+  maxArea?: string;
 }): boolean {
   return Boolean(
     input.type?.trim() ||
-      input.cityId?.trim() ||
       input.minPrice?.trim() ||
-      input.maxPrice?.trim(),
+      input.maxPrice?.trim() ||
+      input.minArea?.trim() ||
+      input.maxArea?.trim(),
   );
 }
 
@@ -85,6 +93,8 @@ export function requirePurposeIfFiltering(input: {
   cityId?: string;
   minPrice?: string;
   maxPrice?: string;
+  minArea?: string;
+  maxArea?: string;
 }): Purpose | undefined {
   const purpose = parsePurpose(input.purpose);
   if (!purpose && hasOptionalFilters(input)) {
@@ -103,4 +113,30 @@ export function parsePriceBound(raw?: string): number | undefined {
     throw new AppError(ErrorCode.FILTER_PRICE_INVALID, HttpStatus.BAD_REQUEST);
   }
   return n;
+}
+
+export type AreaUnit = 'SQM' | 'SQFT';
+
+/** 1 sq ft in square metres. */
+export const SQFT_TO_SQM = 0.09290304;
+
+export function parseAreaUnit(raw?: string): AreaUnit {
+  if (!raw?.trim()) return 'SQM';
+  const v = raw.trim().toUpperCase();
+  if (v === 'SQM' || v === 'M2') return 'SQM';
+  if (v === 'SQFT' || v === 'FT2') return 'SQFT';
+  throw new AppError(ErrorCode.FILTER_AREA_UNIT_INVALID, HttpStatus.BAD_REQUEST);
+}
+
+export function parseAreaBound(raw?: string): number | undefined {
+  if (raw == null || !String(raw).trim()) return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new AppError(ErrorCode.FILTER_AREA_INVALID, HttpStatus.BAD_REQUEST);
+  }
+  return n;
+}
+
+export function areaToSqm(value: number, unit: AreaUnit): number {
+  return unit === 'SQFT' ? value * SQFT_TO_SQM : value;
 }

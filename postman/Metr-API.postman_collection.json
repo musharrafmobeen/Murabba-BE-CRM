@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "d0f7b5e4-9a1c-4f34-8b6d-metr-user-and-content",
     "name": "Metr — User Service + Content Service",
-    "description": "Complete Postman collection for both backends (updated 18 Dec 2026).\n\nuserBaseUrl={{userBaseUrl}} (3000)\ncontentBaseUrl={{contentBaseUrl}} (3001)\n\n1) Sign up → copy OTP from user-service console into otpCode → Verify OTP. Tests save accessToken.\n2) Admin routes need x-admin-key={{adminKey}}.\n3) Filter/search purpose: RENT|BUY required with type/city/price.\n4) Guest Contact Us needs GET /contact/captcha first.\n5) Deal: guest GET /videos/:videoId/deal → 401 DEAL_LOGIN_REQUIRED.\n",
+    "description": "Complete Postman collection for both backends (updated 18 Dec 2026).\n\nuserBaseUrl={{userBaseUrl}} (3000)\ncontentBaseUrl={{contentBaseUrl}} (3001)\n\n1) Sign up → copy OTP from user-service console into otpCode → Verify OTP. Tests save accessToken.\n2) Admin routes need x-admin-key={{adminKey}}.\n3) cityId can be used without Rent/Buy. Type, price, and area still need purpose=RENT|BUY.\n4) GET /search/videos accepts q together with filters.\n5) Guest Contact Us needs GET /contact/captcha first. Account recovery checks message length and rate limit before consuming the OTP.\n6) Deal: guest GET /videos/:videoId/deal → 401 DEAL_LOGIN_REQUIRED.\n7) Timeline: lat+lng ranks nearby listings; guests can send deviceId or x-device-id. Search/city input wins over location.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -141,6 +141,62 @@
     {
       "key": "lng",
       "value": "46.6753"
+    },
+    {
+      "key": "q",
+      "value": "villa"
+    },
+    {
+      "key": "limit",
+      "value": "10"
+    },
+    {
+      "key": "offset",
+      "value": "0"
+    },
+    {
+      "key": "purpose",
+      "value": "RENT"
+    },
+    {
+      "key": "type",
+      "value": "apartment"
+    },
+    {
+      "key": "minPrice",
+      "value": "1000"
+    },
+    {
+      "key": "maxPrice",
+      "value": "5000"
+    },
+    {
+      "key": "minArea",
+      "value": "80"
+    },
+    {
+      "key": "maxArea",
+      "value": "250"
+    },
+    {
+      "key": "areaUnit",
+      "value": "SQM"
+    },
+    {
+      "key": "deviceId",
+      "value": "guest-device-1"
+    },
+    {
+      "key": "tags",
+      "value": ""
+    },
+    {
+      "key": "exclude",
+      "value": ""
+    },
+    {
+      "key": "showAll",
+      "value": "false"
     }
   ],
   "item": [
@@ -323,7 +379,7 @@
                   }
                 ],
                 "url": "{{userBaseUrl}}/auth/me",
-                "description": "Update displayName, city, bio, and contactVisible (Deal phone visibility).",
+                "description": "Update username, displayName, city, bio, and contactVisible. Username: 3-20 [A-Za-z0-9_-]+. Errors: USERNAME_INVALID, USERNAME_TAKEN.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -336,7 +392,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"displayName\": \"optional\",\n  \"city\": \"optional\",\n  \"bio\": \"optional\",\n  \"contactVisible\": true\n}"
+                  "raw": "{\n  \"username\": \"optional_new_name\",\n  \"displayName\": \"optional\",\n  \"city\": \"optional\",\n  \"bio\": \"optional\",\n  \"contactVisible\": true\n}"
                 }
               }
             },
@@ -778,7 +834,7 @@
                   }
                 ],
                 "url": "{{contentBaseUrl}}/contact",
-                "description": "Guest: GET /contact/captcha first, then send captchaId + captchaAnswer. Logged-in (Bearer) skips captcha. ACCOUNT_RECOVERY needs verified sessionId and skips captcha.",
+                "description": "Guest: GET /contact/captcha first, then send captchaId + captchaAnswer. Logged-in (Bearer) skips captcha. ACCOUNT_RECOVERY needs verified sessionId and skips captcha. Message length and rate limit are checked before the recovery OTP is consumed.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"type\": \"FEEDBACK\",\n  \"title\": \"Need help\",\n  \"message\": \"Please contact me about this listing.\",\n  \"acceptedPrivacy\": true,\n  \"email\": \"user@example.com\",\n  \"name\": \"optional\",\n  \"captchaId\": \"{{captchaId}}\",\n  \"captchaAnswer\": \"{{captchaAnswer}}\"\n}"
@@ -1155,7 +1211,7 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{contentBaseUrl}}/timeline/filters",
-                "description": "Filter modal catalog: purpose RENT|BUY + property types (EN/AR). Purpose required when applying optional filters."
+                "description": "Filter modal catalog: purpose RENT|BUY, property types (EN/AR), area units SQM|SQFT. cityId may be used without purpose. Type, price, and area still require purpose."
               }
             }
           ]
@@ -1168,8 +1224,8 @@
               "request": {
                 "method": "GET",
                 "header": [],
-                "url": "{{contentBaseUrl}}/timeline?tab=public&limit={{limit}}&offset={{offset}}&purpose=RENT&type=apartment&cityId={{cityId}}&minPrice={{minPrice}}&maxPrice={{maxPrice}}&q={{q}}&exclude={{exclude}}&showAll={{showAll}}",
-                "description": "TikTok-style feed + Rent/Buy filters (maps to post.adType). Response includes filters echo for chips. Persistence is client-side.\\n\\nErrors: TIMELINE_TAB_INVALID, TIMELINE_LOGIN_REQUIRED, FILTER_PURPOSE_REQUIRED, FILTER_PURPOSE_INVALID, FILTER_PRICE_INVALID",
+                "url": "{{contentBaseUrl}}/timeline?tab=public&limit={{limit}}&offset={{offset}}&purpose=RENT&type=apartment&cityId={{cityId}}&minPrice={{minPrice}}&maxPrice={{maxPrice}}&minArea={{minArea}}&maxArea={{maxArea}}&areaUnit={{areaUnit}}&q={{q}}&lat={{lat}}&lng={{lng}}&deviceId={{deviceId}}&exclude={{exclude}}&showAll={{showAll}}",
+                "description": "TikTok-style feed. cityId works without purpose. Area uses minArea/maxArea/areaUnit (SQM default, SQFT converted). Items include cityAr, areaSqm, advertiserIsAdvertiser, canFollow. Optional lat+lng ranks nearby listings unless q or cityId is set. Guests: deviceId query or x-device-id header. Following feed ignores and deletes follows whose target is no longer an ACTIVE advertiser.\n\nErrors: TIMELINE_TAB_INVALID, TIMELINE_LOGIN_REQUIRED, TIMELINE_LOCATION_INVALID, TIMELINE_DEVICE_INVALID, FILTER_PURPOSE_REQUIRED, FILTER_PURPOSE_INVALID, FILTER_PRICE_INVALID, FILTER_AREA_INVALID, FILTER_AREA_UNIT_INVALID",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -1188,7 +1244,7 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{contentBaseUrl}}/timeline/public",
-                "description": "Alias for Public tab (guest OK). Same filter query params.",
+                "description": "Alias for Public tab (guest OK). Same filters, area, location, and deviceId params as GET /timeline.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -1207,7 +1263,7 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{contentBaseUrl}}/timeline/following",
-                "description": "Following tab; requires JWT. Supports same Rent/Buy filters.",
+                "description": "Following tab; requires JWT. Only ACTIVE advertisers. Same Rent/Buy, area, and location params.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -1239,8 +1295,8 @@
               "request": {
                 "method": "GET",
                 "header": [],
-                "url": "{{contentBaseUrl}}/search/videos?cityId={{cityId}}&advertiserId={{advertiserId}}&type={{type}}&purpose=RENT&tags={{tags}}&tagMode=ANY&minPrice={{minPrice}}&maxPrice={{maxPrice}}&sort=newest&limit={{limit}}&offset={{offset}}",
-                "description": "Keyed feed OR tag/purpose/price/sort filter search. Purpose maps to post.adType. Tags combine with city/type/price.\\n\\nErrors: FILTER_PURPOSE_REQUIRED, FILTER_PURPOSE_INVALID, FILTER_PRICE_INVALID"
+                "url": "{{contentBaseUrl}}/search/videos?q={{q}}&cityId={{cityId}}&advertiserId={{advertiserId}}&type={{type}}&purpose=RENT&tags={{tags}}&tagMode=ANY&minPrice={{minPrice}}&maxPrice={{maxPrice}}&minArea={{minArea}}&maxArea={{maxArea}}&areaUnit={{areaUnit}}&sort=newest&limit={{limit}}&offset={{offset}}",
+                "description": "Filter search. cityId alone is allowed. q combines with filters. Area: minArea/maxArea/areaUnit. Items include cityAr, areaSqm, advertiserIsAdvertiser, canFollow.\n\nErrors: FILTER_PURPOSE_REQUIRED, FILTER_PURPOSE_INVALID, FILTER_PRICE_INVALID, FILTER_AREA_INVALID, FILTER_AREA_UNIT_INVALID, CITY_NOT_FOUND"
               }
             }
           ]
@@ -1579,7 +1635,7 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{contentBaseUrl}}/videos/reports/me?limit={{limit}}&offset={{offset}}",
-                "description": "Settings → My Reports. Own reports only with category, date, MVP status PENDING|RESOLVED, video snippet or unavailable message. No edit/delete.",
+                "description": "Settings → My Reports. Own reports with category, date, message, MVP status PENDING|RESOLVED, video snippet or unavailable message. No edit/delete.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [

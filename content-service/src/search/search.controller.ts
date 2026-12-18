@@ -29,11 +29,13 @@ export class SearchController {
 
   /**
    * Listing feeds:
-   * - purpose / tags / type / city / price / sort → filter search (purpose required with type/city/price)
+   * - q / cityId / purpose / tags / type / price / area / sort → filter search
+   * - cityId may be used without purpose
    * - advertiserId only → keyed Scylla/Postgres
    */
   @Get('videos')
   videos(
+    @Query('q') q?: string,
     @Query('cityId') cityId?: string,
     @Query('advertiserId') advertiserId?: string,
     @Query('type') type?: string,
@@ -42,6 +44,9 @@ export class SearchController {
     @Query('tagMode') tagMode?: string,
     @Query('minPrice') minPrice?: string,
     @Query('maxPrice') maxPrice?: string,
+    @Query('minArea') minArea?: string,
+    @Query('maxArea') maxArea?: string,
+    @Query('areaUnit') areaUnit?: string,
     @Query('sort') sort?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
@@ -53,15 +58,19 @@ export class SearchController {
 
     const wantsFilter =
       tagList.length > 0 ||
+      Boolean(q?.trim()) ||
       Boolean(purpose?.trim()) ||
       Boolean(type?.trim()) ||
       Boolean(cityId?.trim()) ||
       Boolean(minPrice?.trim()) ||
       Boolean(maxPrice?.trim()) ||
+      Boolean(minArea?.trim()) ||
+      Boolean(maxArea?.trim()) ||
       Boolean(sort?.trim() && sort.trim().toLowerCase() !== 'newest');
 
     if (wantsFilter) {
       return this.search.videosFiltered({
+        q,
         tags: tagList,
         tagMode,
         cityId,
@@ -69,6 +78,9 @@ export class SearchController {
         purpose,
         minPrice,
         maxPrice,
+        minArea,
+        maxArea,
+        areaUnit,
         sort,
         limit,
         offset,

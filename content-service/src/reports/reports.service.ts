@@ -216,6 +216,7 @@ export class ReportsService {
             : 'REPORT_STATUS_RESOLVED',
         ),
         reportedAt: r.createdAt.toISOString(),
+        message: r.message ?? null,
         videoAvailable: available,
         video: available
           ? {

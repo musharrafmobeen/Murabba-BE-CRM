@@ -8,6 +8,7 @@ import { VideoLike } from '../likes/video-like.entity.js';
 import { PostMedia } from '../posts/post-media.entity.js';
 import { Post } from '../posts/post.entity.js';
 import { FollowLink } from './follow-link.entity.js';
+import { TimelineViewerContext } from './timeline-viewer-context.entity.js';
 import { TimelineController } from './timeline.controller.js';
 import { TimelineService } from './timeline.service.js';
 
@@ -19,6 +20,7 @@ import { TimelineService } from './timeline.service.js';
       Post,
       PostMedia,
       FollowLink,
+      TimelineViewerContext,
       VideoLike,
       VideoComment,
       AuthUser,

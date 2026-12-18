@@ -1,11 +1,16 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Repository } from 'typeorm';
+import { ILike, In, Repository } from 'typeorm';
 import { AuthUser } from '../auth/auth-user.entity.js';
 import { CitiesService } from '../cities/cities.service.js';
 import { AppError, ErrorCode } from '../common/errors.js';
 import { TagsService } from '../tags/tags.service.js';
-import { requirePurposeIfFiltering } from '../timeline/timeline.filters.js';
+import {
+  areaToSqm,
+  parseAreaBound,
+  parseAreaUnit,
+  requirePurposeIfFiltering,
+} from '../timeline/timeline.filters.js';
 import { ElasticsearchVideoIndex } from './elasticsearch-video-index.js';
 import { PostgresVideoIndex } from './postgres-video-index.js';
 import type { VideoDocument } from './video-document.js';
@@ -95,7 +100,7 @@ export class SearchService {
       users: userResult.items,
       usersTotal: userResult.total,
       cities,
-      videos: videos.items.map(presentVideo),
+      videos: await this.presentVideos(videos.items),
       totalVideos: videos.total,
     };
   }
@@ -129,7 +134,7 @@ export class SearchService {
       offset: o,
     });
     return {
-      items: result.items.map(presentVideo),
+      items: await this.presentVideos(result.items),
       total: result.total,
       limit: l,
       offset: o,
@@ -153,7 +158,7 @@ export class SearchService {
       offset: o,
     });
     return {
-      items: result.items.map(presentVideo),
+      items: await this.presentVideos(result.items),
       total: result.total,
       limit: l,
       offset: o,
@@ -175,7 +180,7 @@ export class SearchService {
       offset: o,
     });
     return {
-      items: result.items.map(presentVideo),
+      items: await this.presentVideos(result.items),
       total: result.total,
       limit: l,
       offset: o,
@@ -187,6 +192,7 @@ export class SearchService {
    * OpenSearch first → hydrate Scylla/Postgres; Postgres fallback.
    */
   async videosFiltered(input: {
+    q?: string;
     tags?: string[];
     tagMode?: string;
     cityId?: string;
@@ -194,6 +200,9 @@ export class SearchService {
     purpose?: string;
     minPrice?: string;
     maxPrice?: string;
+    minArea?: string;
+    maxArea?: string;
+    areaUnit?: string;
     sort?: string;
     limit?: string;
     offset?: string;
@@ -210,10 +219,19 @@ export class SearchService {
       cityId: input.cityId,
       minPrice: input.minPrice,
       maxPrice: input.maxPrice,
+      minArea: input.minArea,
+      maxArea: input.maxArea,
     });
 
     if (input.cityId?.trim()) {
       await this.cities.requireById(input.cityId.trim());
+    }
+
+    const areaUnit = parseAreaUnit(input.areaUnit);
+    const minArea = parseAreaBound(input.minArea);
+    const maxArea = parseAreaBound(input.maxArea);
+    if (minArea != null && maxArea != null && minArea > maxArea) {
+      throw new AppError(ErrorCode.FILTER_AREA_INVALID, HttpStatus.BAD_REQUEST);
     }
 
     const chipTags = tags.length
@@ -234,6 +252,7 @@ export class SearchService {
       : [];
 
     const query: VideoSearchQuery = {
+      q: input.q?.trim() || undefined,
       tags,
       tagMode,
       cityId: input.cityId?.trim() || undefined,
@@ -241,17 +260,20 @@ export class SearchService {
       purpose,
       minPrice: parsePrice(input.minPrice),
       maxPrice: parsePrice(input.maxPrice),
+      minAreaSqm: minArea != null ? areaToSqm(minArea, areaUnit) : undefined,
+      maxAreaSqm: maxArea != null ? areaToSqm(maxArea, areaUnit) : undefined,
       sort,
       limit: l,
       offset: o,
     };
 
-    // Purpose filter lives on Postgres adType until OpenSearch docs are reindexed.
-    const result = purpose
-      ? await this.postgresIndex.search(query)
-      : await this.textSearch(query);
+    // Purpose and area live on Postgres until OpenSearch docs are fully reindexed.
+    const result =
+      purpose || query.minAreaSqm != null || query.maxAreaSqm != null
+        ? await this.postgresIndex.search(query)
+        : await this.textSearch(query);
     return {
-      items: result.items.map(presentVideo),
+      items: await this.presentVideos(result.items),
       total: result.total,
       limit: l,
       offset: o,
@@ -259,6 +281,11 @@ export class SearchService {
       sort,
       purpose: purpose ?? null,
       tags: chipTags,
+      q: query.q ?? null,
+      cityId: query.cityId ?? null,
+      minArea: minArea ?? null,
+      maxArea: maxArea ?? null,
+      areaUnit: minArea != null || maxArea != null ? areaUnit : null,
     };
   }
 
@@ -271,7 +298,14 @@ export class SearchService {
     if (!doc) {
       throw new AppError(ErrorCode.POST_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
-    return presentVideoDetail(doc);
+    const [presented] = await this.presentVideos([doc]);
+    return {
+      ...presented,
+      description: doc.description,
+      media: doc.media,
+      publishedAt: doc.publishedAt,
+      status: doc.status,
+    };
   }
 
   /** Free-text / filter search → OpenSearch IDs → hydrate from Scylla/Postgres. */
@@ -312,9 +346,27 @@ export class SearchService {
       total,
     };
   }
+
+  /** Hydrate current author role so Follow can hide on demoted accounts. */
+  private async presentVideos(docs: VideoDocument[]) {
+    if (!docs.length) return [];
+    const ids = [...new Set(docs.map((d) => d.advertiserId))];
+    const authors = await this.users.find({
+      where: { id: In(ids) },
+      select: { id: true, username: true, isAdvertiser: true, status: true },
+    });
+    const byId = new Map(authors.map((u) => [u.id, u]));
+    return docs.map((v) => presentVideo(v, byId.get(v.advertiserId)));
+  }
 }
 
-function presentVideo(v: VideoDocument) {
+function presentVideo(
+  v: VideoDocument,
+  author?: Pick<AuthUser, 'username' | 'isAdvertiser' | 'status'>,
+) {
+  const isAdvertiser = Boolean(
+    author?.isAdvertiser && author.status === 'ACTIVE',
+  );
   return {
     videoId: v.videoId,
     postId: v.postId,
@@ -325,22 +377,15 @@ function presentVideo(v: VideoDocument) {
     cityAr: v.cityNameAr,
     district: v.district,
     price: v.price,
+    areaSqm: v.areaSqm ?? null,
     propertyType: v.propertyType,
     advertiserId: v.advertiserId,
-    advertiserUsername: v.advertiserUsername,
+    advertiserUsername: author?.username ?? v.advertiserUsername,
+    advertiserIsAdvertiser: isAdvertiser,
+    canFollow: isAdvertiser,
     likeCount: v.likeCount ?? 0,
     commentCount: v.commentCount ?? 0,
     viewCount: v.viewCount ?? 0,
     tags: v.tags ?? [],
-  };
-}
-
-function presentVideoDetail(v: VideoDocument) {
-  return {
-    ...presentVideo(v),
-    description: v.description,
-    media: v.media,
-    publishedAt: v.publishedAt,
-    status: v.status,
   };
 }

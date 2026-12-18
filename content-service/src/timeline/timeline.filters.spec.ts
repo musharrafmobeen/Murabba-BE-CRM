@@ -1,8 +1,12 @@
 import { ErrorCode } from '../common/errors.js';
 import {
   PROPERTY_TYPE_OPTIONS,
+  SQFT_TO_SQM,
+  areaToSqm,
   filterCatalog,
   hasOptionalFilters,
+  parseAreaBound,
+  parseAreaUnit,
   parsePriceBound,
   parsePurpose,
   purposeFromAdType,
@@ -44,15 +48,22 @@ describe('timeline filters', () => {
     expect(purposeFromAdType(null)).toBeNull();
   });
 
-  it('requires purpose when optional filters are set', () => {
+  it('requires purpose when type, price, or area filters are set', () => {
     expect(hasOptionalFilters({})).toBe(false);
+    expect(hasOptionalFilters({ cityId: 'c1' })).toBe(false);
     expect(hasOptionalFilters({ minPrice: '1' })).toBe(true);
+    expect(hasOptionalFilters({ minArea: '80' })).toBe(true);
     expect(requirePurposeIfFiltering({})).toBeUndefined();
+    expect(requirePurposeIfFiltering({ cityId: 'c1' })).toBeUndefined();
     expect(
       requirePurposeIfFiltering({ purpose: 'rent', type: 'villa' }),
     ).toBe('RENT');
     rejectsWith(
-      () => requirePurposeIfFiltering({ cityId: 'c1' }),
+      () => requirePurposeIfFiltering({ type: 'villa' }),
+      ErrorCode.FILTER_PURPOSE_REQUIRED,
+    );
+    rejectsWith(
+      () => requirePurposeIfFiltering({ minArea: '50' }),
       ErrorCode.FILTER_PURPOSE_REQUIRED,
     );
   });
@@ -64,5 +75,14 @@ describe('timeline filters', () => {
     expect(parsePriceBound('1500.5')).toBe(1500.5);
     rejectsWith(() => parsePriceBound('-1'), ErrorCode.FILTER_PRICE_INVALID);
     rejectsWith(() => parsePriceBound('abc'), ErrorCode.FILTER_PRICE_INVALID);
+  });
+
+  it('parses area bounds and converts SQFT to SQM', () => {
+    expect(parseAreaUnit(undefined)).toBe('SQM');
+    expect(parseAreaUnit('sqft')).toBe('SQFT');
+    expect(parseAreaBound('120')).toBe(120);
+    expect(areaToSqm(100, 'SQFT')).toBeCloseTo(100 * SQFT_TO_SQM);
+    rejectsWith(() => parseAreaUnit('acre'), ErrorCode.FILTER_AREA_UNIT_INVALID);
+    rejectsWith(() => parseAreaBound('-2'), ErrorCode.FILTER_AREA_INVALID);
   });
 });

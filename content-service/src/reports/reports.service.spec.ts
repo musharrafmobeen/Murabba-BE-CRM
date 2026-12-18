@@ -140,7 +140,7 @@ describe('ReportsService', () => {
           videoId: 'v1',
           reporterId: 'u1',
           category: 'INAPPROPRIATE',
-          message: null,
+          message: 'Looks misleading',
           status: 'OPEN',
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
         },
@@ -168,6 +168,7 @@ describe('ReportsService', () => {
     expect(result.items[0].video?.title).toMatch(/Nice villa/);
     expect(result.items[0].video?.thumbnailUrl).toBe('/uploads/cover.jpg');
     expect(result.items[0].unavailableMessage).toBeNull();
+    expect(result.items[0].message).toBe('Looks misleading');
   });
 
   it('listMine marks removed video unavailable', async () => {

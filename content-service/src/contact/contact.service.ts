@@ -121,7 +121,6 @@ export class ContactService {
       if (email && !EMAIL_PATTERN.test(email)) {
         throw new AppError(ErrorCode.EMAIL_INVALID, HttpStatus.BAD_REQUEST);
       }
-      await this.recoveryOtp.consumeVerified(dto.sessionId ?? '', phone);
     } else {
       if (!phone && !email) {
         throw new AppError(
@@ -152,6 +151,10 @@ export class ContactService {
     }
 
     await this.assertNotRateLimited(phone, email, user?.id);
+
+    if (isRecovery) {
+      await this.recoveryOtp.consumeVerified(dto.sessionId ?? '', phone!);
+    }
 
     const row = await this.submissions.save(
       this.submissions.create({

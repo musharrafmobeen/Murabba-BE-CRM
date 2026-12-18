@@ -9,6 +9,7 @@ import {
   PHOTO_MIME_EXT,
 } from '../common/constants.js';
 import { AppError, ErrorCode, getErrorMessage } from '../common/errors.js';
+import { isValidUsername } from '../common/utils.js';
 import { LocalPhotoStore } from './local-photo.store.js';
 import type { PhotoFile, UpdateProfileDto } from './profile.dto.js';
 import { User } from './user.entity.js';
@@ -69,6 +70,16 @@ export class UsersService {
   }
 
   async updateProfile(user: User, dto: UpdateProfileDto): Promise<User> {
+    if (dto.username !== undefined) {
+      const username = dto.username.trim();
+      if (!isValidUsername(username)) {
+        throw new AppError(ErrorCode.USERNAME_INVALID, HttpStatus.BAD_REQUEST);
+      }
+      if (!(await this.isUsernameFree(username, user.id))) {
+        throw new AppError(ErrorCode.USERNAME_TAKEN, HttpStatus.CONFLICT);
+      }
+      user.username = username;
+    }
     if (dto.displayName !== undefined) {
       user.displayName = this.optionalText(
         dto.displayName,

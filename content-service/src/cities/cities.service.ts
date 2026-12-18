@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { AppError, ErrorCode } from '../common/errors.js';
 import { CITY_SEED } from './cities.seed.js';
 import { City } from './city.entity.js';
@@ -18,6 +18,11 @@ export class CitiesService implements OnModuleInit {
       if (existing) continue;
       await this.cities.save(this.cities.create(row));
     }
+  }
+
+  async findByIds(ids: string[]): Promise<City[]> {
+    if (!ids.length) return [];
+    return this.cities.find({ where: { id: In(ids) } });
   }
 
   async requireById(id: string): Promise<City> {

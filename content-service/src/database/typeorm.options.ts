@@ -20,6 +20,7 @@ import { VideoReport } from '../reports/video-report.entity.js';
 import { PostTag } from '../tags/post-tag.entity.js';
 import { Tag } from '../tags/tag.entity.js';
 import { FollowLink } from '../timeline/follow-link.entity.js';
+import { TimelineViewerContext } from '../timeline/timeline-viewer-context.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
 import { DealClick } from '../deal/deal-click.entity.js';
 
@@ -57,6 +58,7 @@ export function typeormOptions() {
       Tag,
       PostTag,
       FollowLink,
+      TimelineViewerContext,
       DealClick,
     ],
     migrations: ['dist/database/migrations/*.js'],

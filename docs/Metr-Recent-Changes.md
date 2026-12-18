@@ -4,9 +4,11 @@
 **Date:** 18 December 2026  
 **Services:** `user-service` (`:3000`) · `content-service` (`:3001`)  
 **Postman:** `postman/Metr-API.postman_collection.json`  
-**Commit:** `8824fa5` on `main`
+**Branch:** `main`
 
-This note covers the backend work since the last API handoff: Map browsing, Terms & Privacy, guest Contact captcha, the Deal button, cleanup, and the test suite used before deploy.
+This note covers the backend work requested after Search and Follow landed on the app: Follow feed cleanup, author role on videos, search/filter gaps, My Reports message, username change, account-recovery check order, and the 1 Dec timeline leftovers (`cityAr`, location, guest device ID).
+
+The previous handoff (Map, Terms & Privacy, Contact captcha, Deal) is unchanged and still live.
 
 Errors stay bilingual:
 
@@ -16,136 +18,129 @@ Errors stay bilingual:
 
 ---
 
-## 1. Map browsing — content-service
+## 1. Follow — content-service + user-service
 
-Guest-accessible map of **published** listings that have coordinates.
+### Following feed
 
-### New routes
+`GET /timeline?tab=following` (and `/timeline/following`) now keeps only follows whose target is still an **ACTIVE advertiser**.
 
-| Method | Path | Auth |
-| --- | --- | --- |
-| `GET` | `/map/filters` | none |
-| `GET` | `/map/hotspots` | none |
-| `GET` | `/map/videos` | none |
+If a followed account is no longer an advertiser, or is inactive:
 
-### Saving a pin
+- their videos are left out of the Following feed
+- the stale `follows` row is deleted
 
-`PATCH /posts/:id` now accepts `latitude` and `longitude` (WGS84). They must be sent **together**. Range: lat −90…90, lng −180…180. Public post payloads include both fields (`null` when unset).
+A migration also deletes those stale rows once: `DeleteStaleFollows`.
 
-### Hotspots
+### Author role on videos
 
-Query: `minLat`, `maxLat`, `minLng`, `maxLng` (all required). Optional: `purpose` (`RENT`\|`BUY`), `type`, `minPrice`, `maxPrice`, `postedAfter`, `postedBefore` (ISO date), `precision` (2–6, default 4).
+Timeline items and search video cards (including `GET /search/videos/:id`) now include the author’s **current** role, loaded from `users` at read time:
 
-Response is a GeoJSON `FeatureCollection`. Nearby pins in the same grid cell are clustered. Each feature has:
+| Field | Meaning |
+| --- | --- |
+| `advertiserIsAdvertiser` | `true` only when the author is an ACTIVE advertiser |
+| `canFollow` | same value — hide Follow when `false` |
 
-- `videoCount`, `heatIndex` (0–1 relative to the densest cell)
-- `sample` — one listing card for the pin
-- `truncated` when more than 500 hotspots matched
-
-Empty viewport returns bilingual `MAP_EMPTY` copy.
-
-### Videos in view / hotspot feed
-
-- Bbox: same `minLat`…`maxLng` as hotspots
-- After tapping a pin: `lat` + `lng` (cluster cell)
-- Paging: `limit` (default 20, max 50), `offset`
-
-### Map errors
-
-`MAP_BBOX_INVALID`, `MAP_COORD_INVALID`, `MAP_DATE_INVALID`, plus the shared filter errors (`FILTER_PURPOSE_*`, `FILTER_PRICE_INVALID`).
+Use these on old videos after a role change. Do not rely on a role stored at publish time.
 
 ---
 
-## 2. Terms & Privacy — content-service
+## 2. Search and filter — content-service
 
-Settings → About & Support.
+### `cityId` without Rent/Buy
 
-| Method | Path | Auth |
-| --- | --- | --- |
-| `GET` | `/terms` | none |
-| `GET` | `/privacy` | none |
-| `GET/POST/PATCH/DELETE` | `/admin/legal` | `x-admin-key` |
+`GET /search/videos?cityId=...` and `GET /timeline?cityId=...` no longer return `FILTER_PURPOSE_REQUIRED`.
 
-Public response:
+Purpose is still required when **type**, **price**, or **area** is set.
+
+`GET /timeline/filters` now includes:
 
 ```json
-{
-  "kind": "TERMS",
-  "en": { "menuLabel": "...", "title": "...", "body": "..." },
-  "ar": { "menuLabel": "...", "title": "...", "body": "..." },
-  "updatedAt": "ISO-8601"
-}
+"rules": {
+  "purposeRequiredWhenFiltering": true,
+  "cityIdAllowedWithoutPurpose": true,
+  "persistence": "client"
+},
+"areaUnits": [
+  { "value": "SQM", "label": { "en": "sqm", "ar": "م²" } },
+  { "value": "SQFT", "label": { "en": "sqft", "ar": "قدم²" } }
+]
 ```
 
-Only one page per kind is active. Creating or activating a page deactivates the previous one of that kind. Seeded English/Arabic Terms and Privacy ship with the migration.
+### `q` on `GET /search/videos`
 
-Admin create requires `kind` (`TERMS`\|`PRIVACY`) and both `en` and `ar` objects. Missing nested content now returns **400** (previously it could pass validation).
+Typed text can be combined with city, purpose, type, price, area, tags, and sort:
 
----
+`GET /search/videos?q=garden&cityId=...&purpose=RENT&sort=liked`
 
-## 3. Contact Us captcha and logged-in tickets — content-service
+### Area filter
 
-| Method | Path | Auth |
-| --- | --- | --- |
-| `GET` | `/contact/captcha` | none |
-| `POST` | `/contact` | optional Bearer |
+`GET /timeline` and `GET /search/videos` accept:
 
-**Guest** Contact Us must:
-
-1. `GET /contact/captcha` → `{ captchaId, expiresAt, question: { en, ar } }`
-2. `POST /contact` with `captchaId` and `captchaAnswer` (the sum)
-
-Captcha TTL is 10 minutes. Errors: `CAPTCHA_REQUIRED`, `CAPTCHA_INVALID`, `CAPTCHA_EXPIRED`.
-
-**Logged-in** users skip captcha. The ticket stores `userId` and optional `name`.
-
-**Account recovery** still uses OTP (`/contact/recovery/otp/*`) and skips captcha.
-
-Guest types in this environment: `FEEDBACK`, `BUG_REPORT`, `FEATURE_REQUEST`, `ACCOUNT_ISSUE`, `OTHER`, `ACCOUNT_RECOVERY`. Non-recovery tickets need `title`, `message`, `acceptedPrivacy`, and phone or email.
-
-Optional env: `CAPTCHA_SECRET` (falls back to `JWT_SECRET`).
-
----
-
-## 4. Deal button
-
-Logged-in users can open the poster’s contact card. Guests cannot.
-
-### User preference — user-service
-
-- Profile field `contactVisible` (default `true`)
-- `PATCH /auth/me` accepts `{ "contactVisible": false }`
-- Soft-delete sets `contactVisible` to `false`
-- `GET /users/:id/deal` (JWT) returns the contact card, or `available: false` when hidden
-
-### Video Deal — content-service
-
-`GET /videos/:videoId/deal`
-
-| Caller | Result |
+| Query | Notes |
 | --- | --- |
-| Guest / bad token | **401** `DEAL_LOGIN_REQUIRED` (bilingual login + signup copy in `labels`) |
-| Logged-in, contact visible | `available: true` with `name`, `city`, `phone`, `whatsappUrl` (`https://wa.me/<digits>`), `photoUrl` |
-| Logged-in, hidden / inactive poster | `available: false`, `DEAL_CONTACT_UNAVAILABLE` |
-| Unpublished / missing video | **404** `POST_NOT_FOUND` |
+| `minArea` | non-negative number |
+| `maxArea` | non-negative number, must be ≥ `minArea` |
+| `areaUnit` | `SQM` (default) or `SQFT` |
 
-Clicks are logged in `deal_clicks` (rate-limited; contact is still returned if the log is skipped).
+Stored listings keep `areaSqm`. `SQFT` is converted with `1 sqft = 0.09290304 sqm`. Listings with no area are excluded when an area bound is set. Area requires `purpose`, same as price.
 
----
+New errors: `FILTER_AREA_INVALID`, `FILTER_AREA_UNIT_INVALID`.
 
-## 5. Fixes found while reviewing
-
-| Issue | Fix |
-| --- | --- |
-| Admin create for About, Help, Version, Language, Legal accepted a body with no `en`/`ar` | Required nested objects now return 400 |
-| Username search could return soft-deleted advertisers | Search now requires `status: ACTIVE` |
-| Scylla city/advertiser lists could throw when Scylla is off | Those methods return an empty list |
-
-No user-facing feature was removed.
+Timeline and search items now also return `areaSqm` (`null` when unset).
 
 ---
 
-## 6. Tests and deploy check
+## 3. Other API fixes
+
+### My Reports message
+
+`GET /videos/reports/me` now returns `message` (the text the user wrote, or `null`).
+
+### Change username
+
+`PATCH /auth/me` accepts `username`.
+
+- 3–20 characters: letters, numbers, `_`, `-`
+- case-insensitive uniqueness
+- `USERNAME_INVALID` → 400
+- `USERNAME_TAKEN` → 409
+
+The live availability check is still `GET /users/username/available?username=`.
+
+### Account recovery check order
+
+`POST /contact` with `type=ACCOUNT_RECOVERY` now checks message length, type, and rate limit **before** consuming the verified OTP. A short message or a rate-limited retry no longer burns the code.
+
+---
+
+## 4. Timeline leftovers from 1 Dec — content-service
+
+### `cityAr`
+
+Every timeline item now includes `cityAr` from the cities catalog (Arabic name). Search videos already returned `cityAr`.
+
+### User location
+
+`GET /timeline`, `/timeline/public`, and `/timeline/following` accept `lat` and `lng` together (WGS84).
+
+- Search input wins: if `q` or `cityId` is present, location is stored but the feed is **not** re-ranked by distance
+- Otherwise published listings with coordinates are ordered nearest first; listings without a pin follow
+- Logged-in users: last location is stored on the session user
+- Response echoes `location: { lat, lng, source: "request" | "saved" }`
+
+Errors: `TIMELINE_LOCATION_INVALID` when only one of `lat`/`lng` is sent, or the values are out of range.
+
+### Guest device ID
+
+Guests can send `deviceId` as a query param or `x-device-id` header (8–128 characters: letters, numbers, `.`, `_`, `-`).
+
+When a guest later calls timeline with that device ID and no `lat`/`lng`, the last saved location is reused (`source: "saved"`).
+
+Error: `TIMELINE_DEVICE_INVALID`.
+
+---
+
+## 5. Tests and deploy check
 
 Each service:
 
@@ -157,18 +152,30 @@ That runs typecheck → lint (no auto-fix) → tests → build.
 
 | Service | Tests |
 | --- | --- |
-| content-service | 232 passing (31 files) |
-| user-service | 96 passing (14 files) |
+| content-service | 238 passing (31 files) |
+| user-service | 99 passing (14 files) |
 
-`npm test` does **not** need Postgres, OpenSearch, or Scylla. HTTP specs boot every controller with mocked services and the real guards + `ValidationPipe`.
+`npm test` does **not** need Postgres, OpenSearch, or Scylla.
 
-Live check on 18 Dec 2026 against the running servers: health, public CMS, terms/privacy, captcha, map, search, timeline, signup/OTP, profile, Deal (guest 401 + logged-in 200), guest contact with captcha, admin legal. OpenSearch host in `.env` was unreachable; search used the Postgres fallback.
+Live check on 18 Dec 2026 against the running servers:
+
+- health on `:3000` and `:3001`
+- `cityId` without purpose on search and timeline
+- `q` on `/search/videos`
+- area filter with `SQFT` on search and `SQM` on timeline
+- type without purpose still `FILTER_PURPOSE_REQUIRED`
+- timeline `cityAr`, `advertiserIsAdvertiser`, lat/lng ranking, guest `deviceId` reuse
+- signup / OTP / `PATCH /auth/me` username
+- report create + `GET /videos/reports/me` returns `message`
+- recovery short message returns `MESSAGE_TOO_SHORT`
+
+OpenSearch host in `.env` was unreachable; search used the Postgres fallback.
 
 `user-service` `npm run test:e2e` still talks to the real database and was not run in this pass.
 
 ---
 
-## 7. Migrations to run
+## 6. Migrations to run
 
 ```bash
 cd user-service && npm run migration:run
@@ -177,28 +184,25 @@ cd ../content-service && npm run migration:run
 
 | Service | Migration |
 | --- | --- |
-| user-service | `AddContactVisible` |
-| content-service | `AddPostCoordinates`, `CreateLegalPagesAndContactUser`, `CreateDealClicks` |
+| user-service | `DeleteStaleFollows` |
+| content-service | `CreateTimelineViewerContext` |
 
 These were already applied on the local database used for the live check.
 
 ---
 
-## 8. New / changed routes (quick list)
+## 7. New / changed routes (quick list)
 
 **User `:3000`**
 
-- `PATCH /auth/me` — `contactVisible`
-- `GET /users/:id/deal` — JWT
+- `PATCH /auth/me` — `username` (plus existing profile fields)
 
 **Content `:3001`**
 
-- `GET /map/filters`, `/map/hotspots`, `/map/videos`
-- `GET /terms`, `GET /privacy`
-- `GET/POST/PATCH/DELETE /admin/legal`
-- `GET /contact/captcha`
-- `POST /contact` — captcha for guests; optional JWT
-- `GET /videos/:videoId/deal` — JWT (guest 401)
-- `PATCH /posts/:id` — `latitude`, `longitude`
+- `GET /timeline`, `/timeline/public`, `/timeline/following` — `cityId` without purpose; `minArea`, `maxArea`, `areaUnit`; `lat`, `lng`; `deviceId` / `x-device-id`; items add `cityAr`, `areaSqm`, `advertiserIsAdvertiser`, `canFollow`
+- `GET /timeline/filters` — area units; `cityIdAllowedWithoutPurpose`
+- `GET /search/videos` — `cityId` without purpose; `q`; area filters; same author-role fields
+- `GET /videos/reports/me` — `message`
+- `POST /contact` — recovery OTP consumed after message and rate-limit checks
 
 Import `postman/Metr-API.postman_collection.json`. Set `adminKey` to your `ADMIN_API_KEY`. After signup, paste the console OTP into `otpCode` and run Verify.

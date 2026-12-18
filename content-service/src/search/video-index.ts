@@ -16,6 +16,8 @@ export type VideoSearchQuery = {
   tagMode?: TagMode;
   minPrice?: number;
   maxPrice?: number;
+  minAreaSqm?: number;
+  maxAreaSqm?: number;
   sort?: VideoSort;
   limit: number;
   offset: number;

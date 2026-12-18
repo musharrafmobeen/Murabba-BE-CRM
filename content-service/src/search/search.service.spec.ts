@@ -63,6 +63,9 @@ describe('SearchService', () => {
 
   const users = {
     findAndCount: vi.fn(async () => [[], 0]),
+    find: vi.fn(async () => [
+      { id: 'a1', username: 'adv1', isAdvertiser: true, status: 'ACTIVE' },
+    ]),
   };
 
   const tags = {

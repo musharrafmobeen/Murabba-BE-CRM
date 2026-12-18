@@ -205,11 +205,12 @@ describe('user-service HTTP', () => {
       await http()
         .patch('/auth/me')
         .set(bearer())
-        .send({ city: 'Riyadh', contactVisible: false })
+        .send({ city: 'Riyadh', contactVisible: false, username: 'new_name' })
         .expect(200);
       expect(auth.updateProfile).toHaveBeenCalledWith(asUser, {
         city: 'Riyadh',
         contactVisible: false,
+        username: 'new_name',
       });
 
       await http()

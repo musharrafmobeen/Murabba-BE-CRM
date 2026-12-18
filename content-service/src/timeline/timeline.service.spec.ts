@@ -7,11 +7,24 @@ describe('TimelineService', () => {
     createQueryBuilder: vi.fn(),
   };
   const media = { find: vi.fn(async (): Promise<unknown[]> => []) };
-  const follows = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  const follows = {
+    find: vi.fn(async (): Promise<unknown[]> => []),
+    delete: vi.fn(async () => undefined),
+  };
   const likes = { find: vi.fn(async (): Promise<unknown[]> => []) };
   const comments = { find: vi.fn(async (): Promise<unknown[]> => []) };
   const users = { find: vi.fn(async (): Promise<unknown[]> => []) };
-  const cities = { requireById: vi.fn(async (id: string) => ({ id })) };
+  const viewerContext = {
+    findOne: vi.fn(async () => null),
+    save: vi.fn(async (row: unknown) => row),
+    create: vi.fn((row: unknown) => row),
+  };
+  const cities = {
+    requireById: vi.fn(async (id: string) => ({ id })),
+    findByIds: vi.fn(async () => [
+      { id: 'c1', nameEn: 'Riyadh', nameAr: 'الرياض' },
+    ]),
+  };
 
   let service: TimelineService;
 
@@ -23,6 +36,7 @@ describe('TimelineService', () => {
       'orderBy',
       'addOrderBy',
       'addSelect',
+      'setParameters',
       'take',
       'skip',
     ];
@@ -44,6 +58,7 @@ describe('TimelineService', () => {
       likes as never,
       comments as never,
       users as never,
+      viewerContext as never,
       cities as never,
     );
   });
@@ -128,7 +143,9 @@ describe('TimelineService', () => {
     };
     const qb = mockQb([row]);
     posts.createQueryBuilder.mockReturnValue(qb);
-    users.find.mockResolvedValue([{ id: 'a1', username: 'adv' }]);
+    users.find.mockResolvedValue([
+      { id: 'a1', username: 'adv', isAdvertiser: true, status: 'ACTIVE' },
+    ]);
 
     const result = await service.feed(undefined, {
       tab: 'public',
@@ -145,6 +162,9 @@ describe('TimelineService', () => {
       maxPrice: 3000,
     });
     expect(result.items[0]?.purpose).toBe('RENT');
+    expect(result.items[0]?.cityAr).toBe('الرياض');
+    expect(result.items[0]?.advertiserIsAdvertiser).toBe(true);
+    expect(result.items[0]?.canFollow).toBe(true);
     expect(qb.andWhere).toHaveBeenCalledWith(
       expect.stringContaining('adType'),
       expect.objectContaining({ adTypes: expect.arrayContaining(['rent']) }),
@@ -168,7 +188,9 @@ describe('TimelineService', () => {
       viewCount: 0,
     };
     posts.createQueryBuilder.mockReturnValue(mockQb([row]));
-    users.find.mockResolvedValue([{ id: 'a1', username: 'adv' }]);
+    users.find.mockResolvedValue([
+      { id: 'a1', username: 'adv', isAdvertiser: true, status: 'ACTIVE' },
+    ]);
 
     const result = await service.feed(undefined, {
       tab: 'public',
@@ -180,5 +202,54 @@ describe('TimelineService', () => {
     expect(result.hasMore).toBe(false);
     expect(result.nextOffset).toBe(result.items.length);
     expect(result.preloadAt).toBe(7);
+    expect(result.items[0]?.cityAr).toBe('الرياض');
+  });
+
+  it('allows cityId without purpose', async () => {
+    posts.createQueryBuilder.mockReturnValue(mockQb([]));
+    const result = await service.feed(undefined, {
+      tab: 'public',
+      cityId: 'c1',
+    });
+    expect(cities.requireById).toHaveBeenCalledWith('c1');
+    expect(result.filters?.cityId).toBe('c1');
+  });
+
+  it('following drops follows whose target is no longer an advertiser', async () => {
+    follows.find.mockResolvedValue([
+      { followingId: 'adv1' },
+      { followingId: 'gone' },
+    ]);
+    users.find
+      .mockResolvedValueOnce([
+        { id: 'adv1', isAdvertiser: true, status: 'ACTIVE' },
+        { id: 'gone', isAdvertiser: false, status: 'ACTIVE' },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'adv1', username: 'adv', isAdvertiser: true, status: 'ACTIVE' },
+      ]);
+    const qb = mockQb([]);
+    posts.createQueryBuilder.mockReturnValue(qb);
+
+    await service.feed({ id: 'u1' } as never, { tab: 'following' });
+    expect(follows.delete).toHaveBeenCalled();
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'p.advertiserId IN (:...advertiserIds)',
+      { advertiserIds: ['adv1'] },
+    );
+  });
+
+  it('ranks public feed by lat/lng when search input is absent', async () => {
+    const qb = mockQb([]);
+    posts.createQueryBuilder.mockReturnValue(qb);
+    await service.feed(undefined, {
+      tab: 'public',
+      lat: '24.7',
+      lng: '46.7',
+      deviceId: 'guest-device-1',
+    });
+    expect(viewerContext.save).toHaveBeenCalled();
+    expect(qb.addSelect).toHaveBeenCalled();
+    expect(qb.orderBy).toHaveBeenCalledWith('no_geo', 'ASC');
   });
 });

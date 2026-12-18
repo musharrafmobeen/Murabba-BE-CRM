@@ -98,6 +98,31 @@ describe('UsersService', () => {
     expect(users.save).toHaveBeenCalled();
   });
 
+  it('updates username when free', async () => {
+    users.findOne.mockResolvedValue(null);
+    const saved = await service.updateProfile(user as never, {
+      username: 'new_name',
+    });
+    expect(saved.username).toBe('new_name');
+  });
+
+  it('rejects an invalid username', async () => {
+    await expect(
+      service.updateProfile(user as never, { username: 'x' }),
+    ).rejects.toMatchObject({
+      response: { error: ErrorCode.USERNAME_INVALID },
+    });
+  });
+
+  it('rejects a taken username', async () => {
+    users.findOne.mockResolvedValue({ id: 'other', username: 'taken' });
+    await expect(
+      service.updateProfile(user as never, { username: 'taken' }),
+    ).rejects.toMatchObject({
+      response: { error: ErrorCode.USERNAME_TAKEN },
+    });
+  });
+
   it('stores a jpeg on local disk via the photo store', async () => {
     const saved = await service.savePhoto(user as never, {
       buffer: Buffer.from('fake'),

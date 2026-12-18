@@ -3,6 +3,10 @@ import { IsBoolean, IsOptional, IsString } from 'class-validator';
 export class UpdateProfileDto {
   @IsOptional()
   @IsString()
+  username?: string;
+
+  @IsOptional()
+  @IsString()
   displayName?: string;
 
   @IsOptional()

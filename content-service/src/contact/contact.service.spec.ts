@@ -189,6 +189,21 @@ describe('ContactService', () => {
     );
   });
 
+  it('does not consume recovery OTP when the message is too short', async () => {
+    await expect(
+      service.create({
+        type: 'ACCOUNT_RECOVERY',
+        phone: '+96651234567',
+        message: 'Too short',
+        acceptedPrivacy: true,
+        sessionId: '3fa85f64-5717-4562-b3fc-2c963f66afa6',
+      }),
+    ).rejects.toMatchObject({
+      response: { error: ErrorCode.MESSAGE_TOO_SHORT },
+    });
+    expect(recoveryOtp.consumeVerified).not.toHaveBeenCalled();
+  });
+
   it('requires phone for account recovery', async () => {
     await expect(
       service.create({

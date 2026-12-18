@@ -283,6 +283,22 @@
     "en": "Price filter must be a valid non-negative number",
     "ar": "يجب أن يكون فلتر السعر رقماً صالحاً غير سالب"
   },
+  "FILTER_AREA_INVALID": {
+    "en": "Area filter must be a valid non-negative number",
+    "ar": "يجب أن يكون فلتر المساحة رقماً صالحاً غير سالب"
+  },
+  "FILTER_AREA_UNIT_INVALID": {
+    "en": "areaUnit must be SQM or SQFT",
+    "ar": "يجب أن تكون وحدة المساحة SQM أو SQFT"
+  },
+  "TIMELINE_LOCATION_INVALID": {
+    "en": "lat and lng must be valid coordinates and sent together",
+    "ar": "يجب إرسال خط العرض وخط الطول معاً كإحداثيات صالحة"
+  },
+  "TIMELINE_DEVICE_INVALID": {
+    "en": "deviceId must be 8–128 letters, numbers, dots, underscores, or hyphens",
+    "ar": "يجب أن يتكون معرّف الجهاز من 8 إلى 128 حرفاً أو رقماً أو نقطة أو شرطة سفلية أو شرطة"
+  },
   "FILTER_PURPOSE_RENT": {
     "en": "Rent",
     "ar": "إيجار"

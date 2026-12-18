@@ -17,6 +17,7 @@ export type VideoDocument = {
   title: string;
   description: string | null;
   price: number | null;
+  areaSqm?: number | null;
   thumbnailUrl: string | null;
   advertiserId: string;
   advertiserUsername: string;

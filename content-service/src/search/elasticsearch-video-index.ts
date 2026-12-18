@@ -54,6 +54,7 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
                 propertyType: { type: 'keyword' },
                 title: { type: 'text' },
                 price: { type: 'double' },
+                areaSqm: { type: 'double' },
                 thumbnailUrl: { type: 'keyword', index: false },
                 advertiserId: { type: 'keyword' },
                 advertiserUsername: { type: 'keyword' },
@@ -78,6 +79,7 @@ export class ElasticsearchVideoIndex implements VideoIndex, OnModuleInit {
                 commentCount: { type: 'integer' },
                 viewCount: { type: 'integer' },
                 tags: { type: 'keyword' },
+                areaSqm: { type: 'double' },
               },
             },
           })
@@ -172,6 +174,12 @@ export function buildFilters(query: VideoSearchQuery): object[] {
     if (query.minPrice != null) range.gte = query.minPrice;
     if (query.maxPrice != null) range.lte = query.maxPrice;
     filter.push({ range: { price: range } });
+  }
+  if (query.minAreaSqm != null || query.maxAreaSqm != null) {
+    const range: Record<string, number> = {};
+    if (query.minAreaSqm != null) range.gte = query.minAreaSqm;
+    if (query.maxAreaSqm != null) range.lte = query.maxAreaSqm;
+    filter.push({ range: { areaSqm: range } });
   }
   const tags = (query.tags ?? []).map((t) => t.toLowerCase()).filter(Boolean);
   if (tags.length) {

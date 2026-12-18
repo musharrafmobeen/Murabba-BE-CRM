@@ -83,6 +83,7 @@ export class PublishSyncService {
       title: post.description?.slice(0, 120) || post.propertyType || 'Property',
       description: post.description ?? null,
       price: post.price == null ? null : Number(post.price),
+      areaSqm: post.areaSqm == null ? null : Number(post.areaSqm),
       thumbnailUrl,
       advertiserId: post.advertiserId,
       advertiserUsername: advertiser?.username ?? '',
