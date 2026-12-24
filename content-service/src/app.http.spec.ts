@@ -22,6 +22,8 @@ import { ContactService } from './contact/contact.service.js';
 import { RecoveryOtpService } from './contact/recovery-otp.service.js';
 import { DealController } from './deal/deal.controller.js';
 import { DealService } from './deal/deal.service.js';
+import { ShareController, SharePageController } from './share/share.controller.js';
+import { ShareService } from './share/share.service.js';
 import { HealthController } from './health/health.controller.js';
 import {
   AdminHelpCategoriesController,
@@ -96,6 +98,7 @@ const SERVICES = [
   ContactService,
   RecoveryOtpService,
   DealService,
+  ShareService,
   HelpService,
   LanguageService,
   LegalService,
@@ -157,6 +160,8 @@ describe('content-service HTTP', () => {
         TimelineController,
         MapController,
         DealController,
+        ShareController,
+        SharePageController,
       ],
       providers: [
         ...SERVICES.map((s) => ({ provide: s, useValue: mocks.get(s) })),
@@ -632,6 +637,18 @@ describe('content-service HTTP', () => {
   describe('map', () => {
     it('passes viewport and cell queries through', async () => {
       await http()
+        .get('/map/activity?minLat=24&maxLat=25&minLng=46&maxLng=47')
+        .expect(200);
+      expect(svc(MapService).activity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          minLat: '24',
+          maxLat: '25',
+          minLng: '46',
+          maxLng: '47',
+        }),
+      );
+
+      await http()
         .get('/map/hotspots?minLat=24&maxLat=25&minLng=46&maxLng=47&purpose=BUY')
         .expect(200);
       expect(svc(MapService).hotspots).toHaveBeenCalledWith(
@@ -671,6 +688,44 @@ describe('content-service HTTP', () => {
         expect.objectContaining({ id: 'u1' }),
       );
       await http().get('/videos/bad/deal').set(bearer()).expect(400);
+    });
+  });
+
+  describe('share', () => {
+    it('lets guests load and record a share', async () => {
+      await http().get(`/videos/${VIDEO_ID}/share`).expect(200);
+      expect(svc(ShareService).payload).toHaveBeenCalledWith(VIDEO_ID);
+
+      await http()
+        .post(`/videos/${VIDEO_ID}/share`)
+        .send({ deviceId: 'device-01' })
+        .expect(201);
+      expect(svc(ShareService).record).toHaveBeenCalledWith(
+        VIDEO_ID,
+        expect.objectContaining({ deviceId: 'device-01' }),
+      );
+      await http().get('/videos/bad/share').expect(400);
+    });
+
+    it('passes the logged-in user when recording a share', async () => {
+      await http()
+        .post(`/videos/${VIDEO_ID}/share`)
+        .set(bearer())
+        .send({})
+        .expect(201);
+      expect(svc(ShareService).record).toHaveBeenCalledWith(
+        VIDEO_ID,
+        expect.objectContaining({
+          user: expect.objectContaining({ id: 'u1' }),
+        }),
+      );
+    });
+
+    it('serves the public share page', async () => {
+      svc(ShareService).pageHtml.mockResolvedValueOnce('<html>ok</html>');
+      const res = await http().get(`/video/${VIDEO_ID}`).expect(200);
+      expect(res.text).toContain('<html>ok</html>');
+      expect(svc(ShareService).pageHtml).toHaveBeenCalledWith(VIDEO_ID);
     });
   });
 

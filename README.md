@@ -139,6 +139,8 @@ Edit each `.env` with your real values.
 | `OTP_SECRET` | no | Recovery OTP hashing (defaults exist for dev) |
 | `JAWALY_*` | no | Recovery SMS (else console OTP) |
 | `UPLOAD_DIR` | no | Post media uploads |
+| `SHARE_BASE_URL` | no | Public origin for share links (`/video/:videoId`). Default `http://localhost:3001` |
+| `CONTENT_PUBLIC_URL` | no | Public origin for share-preview thumbnails. Default `http://localhost:3001` |
 | `APP_VERSION` / `APP_BUILD` / `APP_CHANNEL` | no | `/version` response |
 | `ELASTICSEARCH_NODE` | no | OpenSearch/ES URL; empty = Postgres text search |
 | `ELASTICSEARCH_USERNAME` | no | Basic auth user |
@@ -309,8 +311,10 @@ checks routing, auth (JWT / admin key), and request validation.
 - Advertiser posts: draft → license → media → publish
 - Search / listing feed, tags, timeline (Public / Following)
 - Map browsing: `GET /map/hotspots`, `GET /map/videos` (bbox + heat clusters, max 500)
+- Live map activity: `GET /map/activity` (past 24 hours heat map, guest OK)
 - Posts may include `latitude` / `longitude` (WGS84) for map pins
 - Deal: `GET /videos/:videoId/deal` (auth) → name, WhatsApp `wa.me`, city
+- Share: `GET/POST /videos/:videoId/share` (guest OK) → unique link, preview, share count; `GET /video/:videoId` HTML fallback with Open Graph tags
 - Rent/Buy filters (`purpose`)
 - Comments, likes, reports (+ My Reports)
 - Public CMS: about / help / version / languages / terms / privacy

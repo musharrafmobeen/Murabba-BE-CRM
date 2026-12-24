@@ -21,6 +21,7 @@ import { TimelineModule } from './timeline/timeline.module.js';
 import { MapModule } from './map/map.module.js';
 import { LegalModule } from './legal/legal.module.js';
 import { DealModule } from './deal/deal.module.js';
+import { ShareModule } from './share/share.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { DealModule } from './deal/deal.module.js';
     TimelineModule,
     MapModule,
     DealModule,
+    ShareModule,
   ],
 })
 export class AppModule {}

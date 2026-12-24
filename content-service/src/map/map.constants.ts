@@ -1,6 +1,9 @@
 /** Hard cap of hotspot markers returned per viewport (ticket AC). */
 export const MAP_HOTSPOT_LIMIT = 500;
 
+/** Live activity heat map window (sp3 v2). */
+export const MAP_ACTIVITY_WINDOW_HOURS = 24;
+
 /** Default videos page size when opening a hotspot feed. */
 export const MAP_VIDEO_PAGE_SIZE = 20;
 

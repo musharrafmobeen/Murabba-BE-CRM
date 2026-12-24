@@ -15,6 +15,7 @@ import {
   type Purpose,
 } from '../timeline/timeline.filters.js';
 import {
+  MAP_ACTIVITY_WINDOW_HOURS,
   MAP_CLUSTER_PRECISION,
   MAP_HOTSPOT_LIMIT,
   MAP_VIDEO_MAX_PAGE,
@@ -86,9 +87,14 @@ export class MapService {
         priceRange: getCopy('MAP_PRICE_RANGE'),
         propertyType: getCopy('MAP_PROPERTY_TYPE'),
         datePosted: getCopy('MAP_DATE_POSTED'),
+        activityTitle: getCopy('MAP_ACTIVITY_TITLE'),
+        activityEmpty: getCopy('MAP_ACTIVITY_EMPTY'),
+        activityUpdated: getCopy('MAP_ACTIVITY_UPDATED'),
+        activityWindow: getCopy('MAP_ACTIVITY_WINDOW'),
       },
       datePosted: true,
       hotspotLimit: MAP_HOTSPOT_LIMIT,
+      activityWindowHours: MAP_ACTIVITY_WINDOW_HOURS,
     };
   }
 
@@ -96,54 +102,49 @@ export class MapService {
     const bbox = parseBBox(query);
     const filters = parseMapFilters(query);
     const precision = parsePrecision(query.precision);
-    const qb = this.baseGeoQb(bbox);
-    this.applyFilters(qb, filters);
-    // Cap raw rows well above hotspot limit so dense cells still cluster.
-    qb.orderBy('p.publishedAt', 'DESC').take(MAP_HOTSPOT_LIMIT * 4);
-
-    const rows = await qb.getMany();
-    const buckets = clusterByCell(rows, precision);
-    const limited = buckets.slice(0, MAP_HOTSPOT_LIMIT);
-    const maxCount = Math.max(1, ...limited.map((b) => b.posts.length));
-
-    const samples = await this.presentMany(
-      limited.map((b) => b.posts[0]).filter(Boolean) as Post[],
-    );
-    const sampleById = new Map(samples.map((s) => [s.videoId, s]));
-
-    const features = limited.map((b) => {
-      const count = b.posts.length;
-      const heatIndex = Number((count / maxCount).toFixed(4));
-      const sample = sampleById.get(b.posts[0].id) ?? null;
-      return {
-        type: 'Feature' as const,
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [b.lng, b.lat] as [number, number],
-        },
-        properties: {
-          hotspotId: b.key,
-          latitude: b.lat,
-          longitude: b.lng,
-          videoCount: count,
-          heatIndex,
-          videoIds: b.posts.map((p) => p.id),
-          sample,
-        },
-      };
-    });
-
-    const empty = features.length === 0 ? getCopy('MAP_EMPTY') : undefined;
+    const collection = await this.clusterViewport(bbox, filters, precision, true);
+    const empty = collection.features.length === 0 ? getCopy('MAP_EMPTY') : undefined;
 
     return {
-      type: 'FeatureCollection' as const,
-      features,
-      count: features.length,
-      truncated: buckets.length > MAP_HOTSPOT_LIMIT,
-      limit: MAP_HOTSPOT_LIMIT,
-      precision,
+      ...collection,
       bbox,
       filters: presentFilters(filters),
+      empty,
+    };
+  }
+
+  /**
+   * Live heat map: published videos from the past 24 hours only.
+   * No browse filters. Older videos drop off automatically.
+   */
+  async activity(query: MapQuery) {
+    const bbox = parseBBox(query);
+    const precision = parsePrecision(query.precision);
+    const since = new Date(
+      Date.now() - MAP_ACTIVITY_WINDOW_HOURS * 60 * 60 * 1000,
+    );
+    const collection = await this.clusterViewport(
+      bbox,
+      { postedAfter: since },
+      precision,
+      false,
+    );
+    const empty =
+      collection.features.length === 0
+        ? getCopy('MAP_ACTIVITY_EMPTY')
+        : undefined;
+
+    return {
+      ...collection,
+      bbox,
+      windowHours: MAP_ACTIVITY_WINDOW_HOURS,
+      since: since.toISOString(),
+      labels: {
+        title: getCopy('MAP_ACTIVITY_TITLE'),
+        empty: getCopy('MAP_ACTIVITY_EMPTY'),
+        updated: getCopy('MAP_ACTIVITY_UPDATED'),
+        window: getCopy('MAP_ACTIVITY_WINDOW'),
+      },
       empty,
     };
   }
@@ -179,6 +180,71 @@ export class MapService {
       offset,
       filters: presentFilters(filters),
       empty: items.length === 0 ? getCopy('MAP_EMPTY') : undefined,
+    };
+  }
+
+  private async clusterViewport(
+    bbox: BBox,
+    filters: MapFilters,
+    precision: number,
+    includeSamples: boolean,
+  ) {
+    const qb = this.baseGeoQb(bbox);
+    this.applyFilters(qb, filters);
+    // Cap raw rows well above hotspot limit so dense cells still cluster.
+    qb.orderBy('p.publishedAt', 'DESC').take(MAP_HOTSPOT_LIMIT * 4);
+
+    const rows = await qb.getMany();
+    const buckets = clusterByCell(rows, precision);
+    const limited = buckets.slice(0, MAP_HOTSPOT_LIMIT);
+    const maxCount = Math.max(1, ...limited.map((b) => b.posts.length));
+
+    const sampleById = new Map<
+      string,
+      Awaited<ReturnType<MapService['presentMany']>>[number]
+    >();
+    if (includeSamples) {
+      const samples = await this.presentMany(
+        limited.map((b) => b.posts[0]).filter(Boolean) as Post[],
+      );
+      for (const sample of samples) sampleById.set(sample.videoId, sample);
+    }
+
+    const features = limited.map((b) => {
+      const count = b.posts.length;
+      const heatIndex = Number((count / maxCount).toFixed(4));
+      const sample = includeSamples
+        ? (sampleById.get(b.posts[0].id) ?? null)
+        : undefined;
+      return {
+        type: 'Feature' as const,
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [b.lng, b.lat] as [number, number],
+        },
+        properties: {
+          hotspotId: b.key,
+          latitude: b.lat,
+          longitude: b.lng,
+          videoCount: count,
+          heatIndex,
+          ...(includeSamples
+            ? {
+                videoIds: b.posts.map((p) => p.id),
+                sample,
+              }
+            : {}),
+        },
+      };
+    });
+
+    return {
+      type: 'FeatureCollection' as const,
+      features,
+      count: features.length,
+      truncated: buckets.length > MAP_HOTSPOT_LIMIT,
+      limit: MAP_HOTSPOT_LIMIT,
+      precision,
     };
   }
 

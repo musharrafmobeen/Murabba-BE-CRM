@@ -1,6 +1,9 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
 import { ErrorCode } from '../common/errors.js';
-import { MAP_HOTSPOT_LIMIT } from './map.constants.js';
+import {
+  MAP_ACTIVITY_WINDOW_HOURS,
+  MAP_HOTSPOT_LIMIT,
+} from './map.constants.js';
 import { MapService } from './map.service.js';
 
 describe('MapService', () => {
@@ -46,6 +49,8 @@ describe('MapService', () => {
     expect(meta.labels.empty.en).toMatch(/no listings/i);
     expect(meta.hotspotLimit).toBe(MAP_HOTSPOT_LIMIT);
     expect(meta.datePosted).toBe(true);
+    expect(meta.activityWindowHours).toBe(MAP_ACTIVITY_WINDOW_HOURS);
+    expect(meta.labels.activityEmpty.en).toMatch(/no new property activity/i);
   });
 
   it('rejects incomplete bbox', async () => {
@@ -236,5 +241,70 @@ describe('MapService', () => {
     });
     expect(result.items).toHaveLength(0);
     expect(result.empty?.ar).toMatch(/لا توجد/);
+  });
+
+  it('activity limits the heat map to the past 24 hours', async () => {
+    const qb = mockQb([]);
+    posts.createQueryBuilder.mockReturnValue(qb);
+    const before = Date.now();
+
+    const result = await service.activity({
+      minLat: '24',
+      maxLat: '25',
+      minLng: '46',
+      maxLng: '47',
+    });
+
+    expect(result.windowHours).toBe(24);
+    expect(result.features).toHaveLength(0);
+    expect(result.empty?.en).toBe('No new property activity');
+    expect(result.labels.title.ar).toBe('النشاط العقاري الآن');
+    expect(result.labels.window.en).toBe('Past 24 hours');
+
+    const postedAfterCall = (qb.andWhere as Mock).mock.calls.find(
+      (call) => String(call[0]).includes('postedAfter'),
+    );
+    expect(postedAfterCall).toBeTruthy();
+    const since = (postedAfterCall![1] as { postedAfter: Date }).postedAfter;
+    const ageMs = before - since.getTime();
+    expect(ageMs).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+    expect(ageMs).toBeLessThanOrEqual(24 * 60 * 60 * 1000 + 2000);
+  });
+
+  it('activity clusters recent videos without browse samples', async () => {
+    const now = new Date();
+    const rows = [
+      {
+        id: 'a',
+        advertiserId: 'u1',
+        latitude: '24.7136000',
+        longitude: '46.6753000',
+        publishedAt: now,
+        createdAt: now,
+      },
+      {
+        id: 'b',
+        advertiserId: 'u1',
+        latitude: '24.7136001',
+        longitude: '46.6753001',
+        publishedAt: now,
+        createdAt: now,
+      },
+    ];
+    posts.createQueryBuilder.mockReturnValue(mockQb(rows));
+
+    const result = await service.activity({
+      minLat: '24',
+      maxLat: '25',
+      minLng: '46',
+      maxLng: '47',
+    });
+
+    expect(result.features).toHaveLength(1);
+    expect(result.features[0].properties.videoCount).toBe(2);
+    expect(result.features[0].properties.heatIndex).toBe(1);
+    expect(result.features[0].properties).not.toHaveProperty('sample');
+    expect(result.empty).toBeUndefined();
+    expect(users.find).not.toHaveBeenCalled();
   });
 });

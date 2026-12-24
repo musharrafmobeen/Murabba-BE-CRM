@@ -73,6 +73,7 @@ export const ErrorCode = {
   MAP_DATE_INVALID: 'MAP_DATE_INVALID',
   DEAL_LOGIN_REQUIRED: 'DEAL_LOGIN_REQUIRED',
   DEAL_CONTACT_UNAVAILABLE: 'DEAL_CONTACT_UNAVAILABLE',
+  SHARE_DEVICE_INVALID: 'SHARE_DEVICE_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

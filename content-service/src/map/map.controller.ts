@@ -16,6 +16,27 @@ export class MapController {
   }
 
   /**
+   * Live heat map of videos published in the past 24 hours.
+   * Guest OK. No browse filters. Older videos drop off automatically.
+   */
+  @Get('activity')
+  activity(
+    @Query('minLat') minLat?: string,
+    @Query('maxLat') maxLat?: string,
+    @Query('minLng') minLng?: string,
+    @Query('maxLng') maxLng?: string,
+    @Query('precision') precision?: string,
+  ) {
+    return this.map.activity({
+      minLat,
+      maxLat,
+      minLng,
+      maxLng,
+      precision,
+    });
+  }
+
+  /**
    * GeoJSON FeatureCollection of hotspots in the visible bbox.
    * Duplicate pins at the same cluster cell are grouped; heatIndex is relative.
    * Cap: 500 hotspots.

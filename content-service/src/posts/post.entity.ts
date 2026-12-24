@@ -116,6 +116,10 @@ export class Post {
   @Column({ type: 'int', default: 0 })
   viewCount: number;
 
+  /** Incremented when a guest or logged-in user shares the video. */
+  @Column({ type: 'int', default: 0 })
+  shareCount: number;
+
   @OneToMany(() => PostMedia, (media) => media.post)
   media: PostMedia[];
 

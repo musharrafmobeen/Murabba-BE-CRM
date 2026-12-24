@@ -23,6 +23,7 @@ import { FollowLink } from '../timeline/follow-link.entity.js';
 import { TimelineViewerContext } from '../timeline/timeline-viewer-context.entity.js';
 import { AppVersion } from '../version/app-version.entity.js';
 import { DealClick } from '../deal/deal-click.entity.js';
+import { VideoShare } from '../share/video-share.entity.js';
 
 export function typeormOptions() {
   const sslEnabled = process.env.DB_SSL === 'true';
@@ -60,6 +61,7 @@ export function typeormOptions() {
       FollowLink,
       TimelineViewerContext,
       DealClick,
+      VideoShare,
     ],
     migrations: ['dist/database/migrations/*.js'],
     synchronize: false,

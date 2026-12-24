@@ -140,6 +140,16 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsInt()
   SCYLLA_REPLICATION_FACTOR?: number;
+
+  /** Public origin used in share links, e.g. https://app.example.com */
+  @IsOptional()
+  @IsString()
+  SHARE_BASE_URL?: string;
+
+  /** Public origin for absolute thumbnail URLs in share previews. */
+  @IsOptional()
+  @IsString()
+  CONTENT_PUBLIC_URL?: string;
 }
 
 export function validate(
@@ -180,6 +190,8 @@ export function validate(
       SCYLLA_CA_PATH: config.SCYLLA_CA_PATH ?? '',
       SCYLLA_PORT: config.SCYLLA_PORT,
       SCYLLA_REPLICATION_FACTOR: config.SCYLLA_REPLICATION_FACTOR ?? 1,
+      SHARE_BASE_URL: config.SHARE_BASE_URL ?? 'http://localhost:3001',
+      CONTENT_PUBLIC_URL: config.CONTENT_PUBLIC_URL ?? 'http://localhost:3001',
     },
     { enableImplicitConversion: true },
   );

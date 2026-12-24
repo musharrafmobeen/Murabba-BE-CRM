@@ -343,6 +343,22 @@
     "en": "No listings in this area",
     "ar": "لا توجد إعلانات في هذه المنطقة"
   },
+  "MAP_ACTIVITY_TITLE": {
+    "en": "Live Property Activity",
+    "ar": "النشاط العقاري الآن"
+  },
+  "MAP_ACTIVITY_EMPTY": {
+    "en": "No new property activity",
+    "ar": "لا توجد أنشطة جديدة للعقارات"
+  },
+  "MAP_ACTIVITY_UPDATED": {
+    "en": "Updated in real time",
+    "ar": "تحديث مباشر"
+  },
+  "MAP_ACTIVITY_WINDOW": {
+    "en": "Past 24 hours",
+    "ar": "آخر ٢٤ ساعة"
+  },
   "DEAL_LOGIN_REQUIRED": {
     "en": "Please log in to access contact details",
     "ar": "الرجاء تسجيل الدخول للوصول إلى بيانات التواصل"
@@ -378,6 +394,26 @@
   "DEAL_SIGNUP_PROMPT": {
     "en": "Please create an account to contact the property owner.",
     "ar": "يرجى إنشاء حساب للتواصل مع صاحب العقار."
+  },
+  "SHARE_BUTTON": {
+    "en": "Share",
+    "ar": "مشاركة"
+  },
+  "SHARE_LINK_COPIED": {
+    "en": "Link copied to clipboard",
+    "ar": "تم نسخ الرابط"
+  },
+  "SHARE_FAILED": {
+    "en": "Could not share this video. Please try again.",
+    "ar": "تعذر مشاركة هذا الفيديو. يرجى المحاولة مرة أخرى."
+  },
+  "SHARE_DEVICE_INVALID": {
+    "en": "deviceId must be 8–128 letters, numbers, dots, underscores, or hyphens.",
+    "ar": "يجب أن يكون معرف الجهاز من 8 إلى 128 حرفاً أو رقماً أو نقطة أو شرطة سفلية أو شرطة."
+  },
+  "SHARE_OPEN_IN_APP": {
+    "en": "Open this listing in the app.",
+    "ar": "افتح هذا الإعلان في التطبيق."
   },
   "MAP_BROWSE": {
     "en": "Browse on Map",
